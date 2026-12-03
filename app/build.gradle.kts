@@ -21,12 +21,24 @@ android {
         buildConfigField("String", "TRAKT_CLIENT_SECRET", "\"${project.findProperty("traktClientSecret") ?: ""}\"")
     }
 
+    // Release signing: the GitHub build supplies the key through environment variables (repo secrets).
+    // Without them (e.g. a local build) the debug key is used so you still get an installable APK.
+    val releaseKeystore = System.getenv("SIGNING_KEYSTORE_PATH")
+    signingConfigs {
+        create("release") {
+            if (releaseKeystore != null) {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Uses the debug key so you get an installable APK without setting up signing.
-            // Replace with your own signingConfig before publishing anywhere.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (releaseKeystore != null) "release" else "debug")
         }
     }
     compileOptions {
