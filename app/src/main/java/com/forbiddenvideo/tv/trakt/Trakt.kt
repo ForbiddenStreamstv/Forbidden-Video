@@ -108,12 +108,15 @@ class TraktClient(private val context: Context, private val http: OkHttpClient) 
         val token = token(profileId) ?: return
         val parts = videoId.split(':')
         val imdb = parts.first().takeIf { it.startsWith("tt") } ?: return
+        val isEpisode = parts.size >= 3
+        val season = if (isEpisode) parts[parts.size - 2].toIntOrNull() ?: return else 0
+        val number = if (isEpisode) parts.last().toIntOrNull() ?: return else 0
         val body = buildJsonObject {
-            if (parts.size >= 3) {
+            if (isEpisode) {
                 putJsonObject("show") { putJsonObject("ids") { put("imdb", imdb) } }
                 putJsonObject("episode") {
-                    put("season", parts[parts.size - 2].toIntOrNull() ?: return)
-                    put("number", parts.last().toIntOrNull() ?: return)
+                    put("season", season)
+                    put("number", number)
                 }
             } else {
                 putJsonObject("movie") { putJsonObject("ids") { put("imdb", imdb) } }
