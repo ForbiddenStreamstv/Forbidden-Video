@@ -34,6 +34,8 @@ class ForbiddenAccount @Inject constructor(
         val username: String? = null,
         val busy: Boolean = false,
         val message: String? = null,
+        /** "Not now" was chosen on the full-screen sign-in (this app session only). */
+        val skipped: Boolean = false,
     ) {
         val signedIn: Boolean get() = username != null
     }
@@ -45,7 +47,9 @@ class ForbiddenAccount @Inject constructor(
         .build()
     private val json = "application/json; charset=utf-8".toMediaType()
 
-    private val _state = MutableStateFlow(State(username = prefs.getString(KEY_USER, null)))
+    private val _state = MutableStateFlow(
+        State(username = prefs.getString(KEY_USER, null))
+    )
     val state: StateFlow<State> = _state.asStateFlow()
 
     /** Website address baked in at build time, e.g. https://forbidden-video.example.workers.dev */
@@ -79,10 +83,15 @@ class ForbiddenAccount @Inject constructor(
         return true
     }
 
+    /** "Not now" on the full-screen sign-in: hide it until the app is next opened. */
+    fun skipSignIn() {
+        _state.value = _state.value.copy(skipped = true, message = null)
+    }
+
     fun signOut() {
         val t = token
         prefs.edit().remove(KEY_TOKEN).remove(KEY_USER).apply()
-        _state.value = State(message = "Signed out. Your addons stay on this TV.")
+        _state.value = State(message = "Signed out. Your addons stay on this TV.", skipped = true)
         if (t != null && isConfigured) {
             // Best effort: end the session on the website too.
             Thread {

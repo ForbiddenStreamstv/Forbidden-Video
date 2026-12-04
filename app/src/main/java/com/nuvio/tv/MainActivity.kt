@@ -761,6 +761,17 @@ open class MainActivity : ComponentActivity() {
                         contentColor = contentColorFor(NuvioTheme.colors.Background)
                     )
                 ) {
+                    // Forbidden Video: full-screen sign-in when the app opens and this TV isn't signed in.
+                    val fvAccountState by forbiddenAccount.state.collectAsState()
+                    val showSignInGate = forbiddenAccount.isConfigured &&
+                        !fvAccountState.signedIn && !fvAccountState.skipped
+                    if (showSignInGate) {
+                        BackHandler { this@MainActivity.finish() }
+                        com.nuvio.tv.ui.screens.settings.FirstLaunchSignInScreen(
+                            account = forbiddenAccount,
+                            scope = lifecycleScope
+                        )
+                    } else {
                     // Wrap everything in a Box. This prevents any black flash between
                     // profile selection and the home content
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -1389,6 +1400,7 @@ open class MainActivity : ComponentActivity() {
                         )
                     }
                     }
+                    } // end sign-in gate
                 }
                 }
             }

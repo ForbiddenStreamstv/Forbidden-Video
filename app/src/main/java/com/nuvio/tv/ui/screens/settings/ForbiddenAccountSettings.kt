@@ -137,7 +137,7 @@ internal fun ForbiddenAccountSettingsContent(
 }
 
 @Composable
-private fun AccountTextField(
+internal fun AccountTextField(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
