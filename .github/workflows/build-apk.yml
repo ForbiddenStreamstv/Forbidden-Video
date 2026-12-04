@@ -68,7 +68,8 @@ jobs:
           } > local.properties
 
       # The account website's address is baked into the app. Set the repo variable ACCOUNT_SITE_URL
-      # to override; otherwise it is worked out from the Cloudflare account the website deploys to.
+      # to override; otherwise it is worked out from the Cloudflare account the website deploys to,
+      # falling back to the live address below.
       - name: Find the account website address
         env:
           ACCOUNT_SITE_URL: ${{ vars.ACCOUNT_SITE_URL }}
@@ -85,7 +86,9 @@ jobs:
               "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // empty' || true)
             [ -n "$sub" ] && url="https://forbidden-video.$sub.workers.dev"
           fi
-          echo "Account website: ${url:-not set up yet}"
+          # Live address of the account website (deployed Dec 4, 2026).
+          [ -z "$url" ] && url="https://forbidden-video.forbiddenstreamtv.workers.dev"
+          echo "Account website: $url"
           echo "ACCOUNT_SITE_URL=$url" >> "$GITHUB_ENV"
 
       - name: Build release APKs
