@@ -93,15 +93,11 @@ fun FirstLaunchSignInScreen(
                 Text(
                     "PLUG IN THE REVOLUTION",
                     color = green,
-                    fontSize = 15.sp,
+                    fontSize = 26.sp,
+                    lineHeight = 34.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 2.4.sp
-                )
-                Text(
-                    "Sign in with your Forbidden Video account to load your addons on this TV.",
-                    color = Color(0xFF9AA890),
-                    fontSize = 17.sp,
-                    lineHeight = 26.sp,
+                    letterSpacing = 4.sp,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier.width(420.dp)
                 )
             }
