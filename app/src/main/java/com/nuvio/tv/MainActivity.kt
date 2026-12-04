@@ -53,6 +53,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -1116,6 +1118,8 @@ open class MainActivity : ComponentActivity() {
                         buildSet {
                             add(Screen.Home.route)
                             add(Screen.Search.route)
+                            add(Screen.Movies.route)
+                            add(Screen.TvShows.route)
                             add(Screen.Library.route)
                             add(Screen.Calendar.route)
                             add(Screen.Settings.route)
@@ -1148,20 +1152,26 @@ open class MainActivity : ComponentActivity() {
                                     icon = Icons.Default.Home
                                 )
                             )
-                            if (discoverLocation == DiscoverLocation.IN_SIDEBAR) {
-                                add(
-                                    DrawerItem(
-                                        route = Screen.Discover.route,
-                                        label = strNavDiscover,
-                                        icon = Icons.Default.Explore
-                                    )
-                                )
-                            }
+                            // Forbidden Video: Discover is reached through Movies / TV Shows below Search.
                             add(
                                 DrawerItem(
                                     route = Screen.Search.route,
                                     label = strNavSearch,
                                     iconRes = R.raw.sidebar_search
+                                )
+                            )
+                            add(
+                                DrawerItem(
+                                    route = Screen.Movies.route,
+                                    label = "Movies",
+                                    icon = Icons.Default.Movie
+                                )
+                            )
+                            add(
+                                DrawerItem(
+                                    route = Screen.TvShows.route,
+                                    label = "TV Shows",
+                                    icon = Icons.Default.Tv
                                 )
                             )
                             add(
@@ -1260,7 +1270,7 @@ open class MainActivity : ComponentActivity() {
                                         activeProfileName = activeProfile?.name ?: "",
                                         activeProfileColorHex = activeProfile?.avatarColorHex ?: "#1E88E5",
                                         activeProfileAvatarImageUrl = activeProfileAvatarImageUrl,
-                                        showProfileSelector = profiles.size > 1,
+                                        showProfileSelector = true,
                                         onSwitchProfile = handleSwitchProfile,
                                         onNavigate = { optimisticRoute = it },
                                         onExitApp = handleExitApp
@@ -1279,7 +1289,7 @@ open class MainActivity : ComponentActivity() {
                                         activeProfileName = activeProfile?.name ?: "",
                                         activeProfileColorHex = activeProfile?.avatarColorHex ?: "#1E88E5",
                                         activeProfileAvatarImageUrl = activeProfileAvatarImageUrl,
-                                        showProfileSelector = profiles.size > 1,
+                                        showProfileSelector = true,
                                         onSwitchProfile = handleSwitchProfile,
                                         onNavigate = { optimisticRoute = it },
                                         onExitApp = handleExitApp
@@ -1635,59 +1645,12 @@ private fun LegacySidebarScaffold(
                                 .fillMaxWidth()
                         ) {
                             Spacer(modifier = Modifier.height(30.dp))
-                            if (showProfileSelector && activeProfileName.isNotEmpty()) {
-                                var isProfileFocused by remember { mutableStateOf(false) }
-                                val profileItemShape = NuvioTheme.shapes.navItem
-                                val profileLeadingInset = NuvioTheme.spacing.lg + NuvioTheme.spacing.xxs
-                                val profileAvatarSize = NuvioTheme.sizes.sidebar.leadingVisual
-                                val profileLabelStart = 60.dp
-                                val profileGapAfterAvatar =
-                                    (profileLabelStart - profileLeadingInset - profileAvatarSize).coerceAtLeast(NuvioTheme.spacing.none)
-                                val profileBgColor = if (isProfileFocused) NuvioTheme.colors.FocusBackground else Color.Transparent
-                                Box(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .width(itemWidth)
-                                            .height(sidebarTokens.itemHeight)
-                                            .background(color = profileBgColor, shape = profileItemShape)
-                                            .onFocusChanged { isProfileFocused = it.isFocused }
-                                            .clickable {
-                                                onSwitchProfile()
-                                                drawerState.setValue(DrawerValue.Closed)
-                                            }
-                                            .semantics { role = Role.Button },
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Spacer(modifier = Modifier.width(profileLeadingInset))
-                                        ProfileAvatarCircle(
-                                            name = activeProfileName,
-                                            colorHex = activeProfileColorHex,
-                                            size = profileAvatarSize,
-                                            avatarImageUrl = activeProfileAvatarImageUrl,
-                                            imageCrossfade = false
-                                        )
-                                        Spacer(modifier = Modifier.width(profileGapAfterAvatar))
-                                        Text(
-                                            text = activeProfileName,
-                                            color = if (isProfileFocused) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            textAlign = TextAlign.Start,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
-                            } else {
-                                BrandWordmark(
-                                    contentDescription = stringResource(R.string.app_name),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(42.dp)
-                                )
-                            }
+                            BrandWordmark(
+                                contentDescription = stringResource(R.string.app_name),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(42.dp)
+                            )
                         }
                     }
 
@@ -1726,7 +1689,65 @@ private fun LegacySidebarScaffold(
                                 )
                         }
                     }
+
                 }
+
+                    // Forbidden Video: profile pinned to the bottom of the dock; select it to switch profiles.
+                    if (showProfileSelector && activeProfileName.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .fillMaxWidth()
+                                .padding(bottom = NuvioTheme.spacing.lg)
+                        ) {
+                                var isProfileFocused by remember { mutableStateOf(false) }
+                                val profileItemShape = NuvioTheme.shapes.navItem
+                                val profileLeadingInset = NuvioTheme.spacing.lg + NuvioTheme.spacing.xxs
+                                val profileAvatarSize = NuvioTheme.sizes.sidebar.leadingVisual
+                                val profileLabelStart = 60.dp
+                                val profileGapAfterAvatar =
+                                    (profileLabelStart - profileLeadingInset - profileAvatarSize).coerceAtLeast(NuvioTheme.spacing.none)
+                                val profileBgColor = if (isProfileFocused) NuvioTheme.colors.FocusBackground else Color.Transparent
+                                Box(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .width(itemWidth)
+                                            .height(sidebarTokens.itemHeight)
+                                            .background(color = profileBgColor, shape = profileItemShape)
+                                            .onFocusChanged { isProfileFocused = it.isFocused }
+                                            .clickable {
+                                                onSwitchProfile()
+                                                drawerState.setValue(DrawerValue.Closed)
+                                            }
+                                            .semantics { role = Role.Button },
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Spacer(modifier = Modifier.width(profileLeadingInset))
+                                        ProfileAvatarCircle(
+                                            name = activeProfileName,
+                                            colorHex = activeProfileColorHex,
+                                            size = profileAvatarSize,
+                                            avatarImageUrl = activeProfileAvatarImageUrl,
+                                            imageCrossfade = false
+                                        )
+                                        if (isExpanded) {
+                                        Spacer(modifier = Modifier.width(profileGapAfterAvatar))
+                                        Text(
+                                            text = activeProfileName,
+                                            color = if (isProfileFocused) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Start,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        }
+                                    }
+                                }
+                        }
+                    }
             }
         }
         }
@@ -1957,7 +1978,8 @@ private fun ModernSidebarScaffold(
     val keepSidebarFocusDuringCollapse =
         isSidebarExpanded || sidebarCollapsePending || pendingContentFocusTransfer
     val hasSidebarProfileItem = showProfileSelector && activeProfileName.isNotEmpty()
-    val sidebarTopBoundaryIndex = if (hasSidebarProfileItem) drawerItems.size else 0
+    val sidebarTopBoundaryIndex = 0
+    val sidebarProfileFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(showSidebar) {
         if (!showSidebar) {
@@ -2235,6 +2257,12 @@ private fun ModernSidebarScaffold(
                             Key.DirectionUp -> {
                                 if (focusedDrawerIndex == sidebarTopBoundaryIndex) {
                                     true
+                                } else if (focusedDrawerIndex == drawerItems.size && hasSidebarProfileItem) {
+                                    // Profile (bottom) → last drawer item.
+                                    drawerItems.lastOrNull()?.route?.let { route ->
+                                        drawerItemFocusRequesters[route]?.requestFocus()
+                                    }
+                                    true
                                 } else {
                                     // Move focus within the sidebar; consume unconditionally
                                     // so focus never escapes into the content behind.
@@ -2244,15 +2272,13 @@ private fun ModernSidebarScaffold(
                             }
 
                             Key.DirectionDown -> {
-                                if (focusedDrawerIndex == drawerItems.lastIndex) {
-                                    // Already at the bottom drawer item — stay put.
+                                if (focusedDrawerIndex == drawerItems.size && hasSidebarProfileItem) {
+                                    // Profile is the bottom of the dock — stay put.
                                     true
-                                } else if (focusedDrawerIndex == drawerItems.size && hasSidebarProfileItem) {
-                                    // Profile → first drawer item: skip moveFocus (the
-                                    // Spacer gap causes it to land in content) and
-                                    // request the first drawer item directly.
-                                    drawerItems.firstOrNull()?.route?.let { route ->
-                                        drawerItemFocusRequesters[route]?.requestFocus()
+                                } else if (focusedDrawerIndex == drawerItems.lastIndex) {
+                                    // Last drawer item → profile at the bottom (if shown).
+                                    if (hasSidebarProfileItem) {
+                                        runCatching { sidebarProfileFocusRequester.requestFocus() }
                                     }
                                     true
                                 } else {
@@ -2306,6 +2332,7 @@ private fun ModernSidebarScaffold(
                         activeProfileColorHex = activeProfileColorHex,
                         activeProfileAvatarImageUrl = activeProfileAvatarImageUrl,
                         showProfileSelector = showProfileSelector,
+                        profileFocusRequester = sidebarProfileFocusRequester,
                         onSwitchProfile = onSwitchProfile
                     )
                 }

@@ -89,7 +89,8 @@ internal fun ModernSidebarBlurPanel(
     activeProfileColorHex: String,
     activeProfileAvatarImageUrl: String?,
     showProfileSelector: Boolean,
-    onSwitchProfile: () -> Unit
+    onSwitchProfile: () -> Unit,
+    profileFocusRequester: FocusRequester? = null
 ) {
     val delayedBlurProgress =
         ((sidebarExpandProgress - 0.34f) / 0.66f).coerceIn(0f, 1f)
@@ -147,41 +148,20 @@ internal fun ModernSidebarBlurPanel(
             )
             .padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.lg - NuvioTheme.spacing.xxs)
     ) {
-        if (showProfileSelector && activeProfileName.isNotEmpty()) {
-            Box(
+        // Forbidden Video: logo on top, profile pinned to the bottom of the dock.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset(y = NuvioTheme.spacing.md),
+            contentAlignment = Alignment.Center
+        ) {
+            BrandWordmark(
+                contentDescription = stringResource(R.string.app_name),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .offset(y = NuvioTheme.spacing.md),
-                contentAlignment = Alignment.Center
-            ) {
-                SidebarProfileItem(
-                    profileName = activeProfileName,
-                    profileColorHex = activeProfileColorHex,
-                    profileAvatarImageUrl = activeProfileAvatarImageUrl,
-                    focusEnabled = keepSidebarFocusDuringCollapse,
-                    labelAlpha = sidebarLabelAlpha,
-                    onFocusChanged = { focused ->
-                        if (focused) onDrawerItemFocused(drawerItems.size)
-                    },
-                    onClick = onSwitchProfile,
-                    modifier = Modifier.fillMaxWidth(0.92f)
-                )
-            }
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .offset(y = NuvioTheme.spacing.md),
-                contentAlignment = Alignment.Center
-            ) {
-                BrandWordmark(
-                    contentDescription = stringResource(R.string.app_name),
-                    modifier = Modifier
-                        .fillMaxWidth(0.72f)
-                        .height(36.dp),
-                    alpha = sidebarLabelAlpha
-                )
-            }
+                    .fillMaxWidth(0.72f)
+                    .height(36.dp),
+                alpha = sidebarLabelAlpha
+            )
         }
 
         Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
@@ -219,6 +199,28 @@ internal fun ModernSidebarBlurPanel(
                         )
                     }
                 }
+            }
+        }
+
+        if (showProfileSelector && activeProfileName.isNotEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                SidebarProfileItem(
+                    profileName = activeProfileName,
+                    profileColorHex = activeProfileColorHex,
+                    profileAvatarImageUrl = activeProfileAvatarImageUrl,
+                    focusEnabled = keepSidebarFocusDuringCollapse,
+                    labelAlpha = sidebarLabelAlpha,
+                    onFocusChanged = { focused ->
+                        if (focused) onDrawerItemFocused(drawerItems.size)
+                    },
+                    onClick = onSwitchProfile,
+                    modifier = Modifier
+                        .fillMaxWidth(0.92f)
+                        .then(profileFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
+                )
             }
         }
     }

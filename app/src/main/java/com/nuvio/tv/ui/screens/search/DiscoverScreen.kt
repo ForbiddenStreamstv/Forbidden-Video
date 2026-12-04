@@ -39,6 +39,7 @@ import kotlin.math.roundToInt
 fun DiscoverScreen(
     viewModel: SearchViewModel = hiltViewModel(),
     showBuiltInHeader: Boolean = true,
+    presetType: String? = null,
     onNavigateToDetail: (String, String, String) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -61,9 +62,17 @@ fun DiscoverScreen(
         )
     }
 
-    LaunchedEffect(uiState.discoverLocation) {
-        if (uiState.discoverLocation != DiscoverLocation.OFF) {
-            viewModel.ensureDiscoverLoaded()
+    LaunchedEffect(uiState.discoverLocation, presetType) {
+        if (uiState.discoverLocation != DiscoverLocation.OFF || presetType != null) {
+            viewModel.ensureDiscoverLoaded(force = presetType != null)
+        }
+    }
+
+    // Forbidden Video: Movies / TV Shows in the dock open Discover already set to that type.
+    val hasPresetCatalogs = presetType != null && uiState.discoverCatalogs.any { it.type == presetType }
+    LaunchedEffect(presetType, hasPresetCatalogs) {
+        if (presetType != null && hasPresetCatalogs && uiState.selectedDiscoverType != presetType) {
+            viewModel.onEvent(SearchEvent.SelectDiscoverType(presetType))
         }
     }
 
@@ -84,7 +93,7 @@ fun DiscoverScreen(
             .fillMaxSize()
             .background(NuvioTheme.colors.Background)
     ) {
-        if (uiState.discoverLocation == DiscoverLocation.OFF) {
+        if (uiState.discoverLocation == DiscoverLocation.OFF && presetType == null) {
             EmptyScreenState(
                 title = stringResource(R.string.discover_disabled_title),
                 subtitle = stringResource(R.string.discover_disabled_subtitle),

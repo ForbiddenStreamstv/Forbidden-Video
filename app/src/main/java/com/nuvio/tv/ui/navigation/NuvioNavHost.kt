@@ -1295,6 +1295,26 @@ private fun PlaybackNavHost(
             )
         }
 
+        listOf(Screen.Movies.route to "movie", Screen.TvShows.route to "series").forEach { (route, type) ->
+            rootComposable(route) {
+                DiscoverScreen(
+                    showBuiltInHeader = !hideBuiltInHeaders,
+                    presetType = type,
+                    onNavigateToDetail = { itemId, itemType, addonBaseUrl ->
+                        val heroBackdrop = HeroBackdropState.consumeAndClear()
+                        navController.navigate(
+                            Screen.Detail.createRoute(
+                                itemId = itemId,
+                                itemType = itemType,
+                                addonBaseUrl = addonBaseUrl,
+                                heroBackdropUrl = heroBackdrop
+                            )
+                        )
+                    }
+                )
+            }
+        }
+
         rootComposable(Screen.Calendar.route) {
             CalendarScreen(
                 showBuiltInHeader = !hideBuiltInHeaders,

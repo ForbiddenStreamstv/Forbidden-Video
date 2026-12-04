@@ -197,9 +197,9 @@ class SearchViewModel @Inject constructor(
         val cornerRadiusDp: Int
     )
 
-    fun ensureDiscoverLoaded() {
+    fun ensureDiscoverLoaded(force: Boolean = false) {
         val state = _uiState.value
-        if (state.discoverLocation == DiscoverLocation.OFF) return
+        if (!force && state.discoverLocation == DiscoverLocation.OFF) return
         if (state.discoverInitialized || state.discoverLoading) return
         viewModelScope.launch { loadDiscoverCatalogs() }
     }
@@ -925,7 +925,6 @@ class SearchViewModel @Inject constructor(
         addonRepository.getInstalledAddons().first().enabledAddons() + serverCatalog.searchAddons.first()
 
     private suspend fun loadDiscoverCatalogs() {
-        if (_uiState.value.discoverLocation == DiscoverLocation.OFF) return
         _uiState.update { it.copy(discoverLoading = true) }
         val addons = try {
             searchAddons()

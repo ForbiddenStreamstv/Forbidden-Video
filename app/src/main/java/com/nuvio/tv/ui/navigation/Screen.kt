@@ -145,6 +145,9 @@ sealed class Screen(val route: String) {
     }
     data object Search : Screen("search")
     data object Discover : Screen("discover")
+    /** Forbidden Video: Discover preset to movies / TV shows, opened from the left dock. */
+    data object Movies : Screen("movies")
+    data object TvShows : Screen("tvshows")
     data object Library : Screen("library")
     data object Calendar : Screen("calendar")
     data object Settings : Screen("settings")
