@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -77,37 +80,42 @@ fun FirstLaunchSignInScreen(
         contentAlignment = Alignment.Center
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 96.dp),
-            horizontalArrangement = Arrangement.spacedBy(80.dp),
+            modifier = Modifier.padding(horizontal = 56.dp),
+            horizontalArrangement = Arrangement.spacedBy(48.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Image(
                     painter = painterResource(R.drawable.app_logo_wordmark),
                     contentDescription = "Forbidden Video",
-                    modifier = Modifier.width(420.dp)
+                    modifier = Modifier.fillMaxWidth()
                 )
-                Text(
-                    "PLUG IN THE REVOLUTION",
-                    color = green,
-                    fontSize = 26.sp,
-                    lineHeight = 34.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 4.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.width(420.dp)
+                // One line, shrunk to fit exactly under the logo on any TV.
+                BasicText(
+                    text = "PLUG IN THE REVOLUTION",
+                    style = TextStyle(
+                        color = green,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 2.sp,
+                        textAlign = TextAlign.Center
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 30.sp, stepSize = 0.5.sp),
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 
             Column(
                 modifier = Modifier
-                    .width(500.dp)
+                    .width(420.dp)
                     .background(Color(0xFF141A10), RoundedCornerShape(24.dp))
                     .border(1.dp, Color(0xFF222C1B), RoundedCornerShape(24.dp))
-                    .padding(start = 36.dp, end = 36.dp, top = 34.dp, bottom = 26.dp),
+                    .padding(start = 30.dp, end = 30.dp, top = 28.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Text("Sign in", color = Color(0xFFEEF3E8), fontSize = 28.sp, fontWeight = FontWeight.Bold)
