@@ -31,7 +31,11 @@ class ImdbRatings(context: Context, private val http: OkHttpClient) {
     private val memory = ConcurrentHashMap<String, RatingInfo>()
     private val disk = context.getSharedPreferences("imdb_cache", Context.MODE_PRIVATE)
 
-    suspend fun lookup(rawId: String, apiKey: String): RatingInfo? {
+    /** The user's own key if they added one, otherwise the key built into the app. */
+    fun effectiveKey(userKey: String): String = userKey.ifBlank { com.forbiddenvideo.tv.BuildConfig.OMDB_API_KEY }
+
+    suspend fun lookup(rawId: String, userKey: String): RatingInfo? {
+        val apiKey = effectiveKey(userKey)
         val id = rawId.substringBefore(':')
         if (!id.startsWith("tt")) return null
         memory[id]?.let { return it }

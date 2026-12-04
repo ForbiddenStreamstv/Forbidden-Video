@@ -8,6 +8,7 @@ import com.forbiddenvideo.tv.data.ProfileRepository
 import com.forbiddenvideo.tv.data.SettingsRepository
 import com.forbiddenvideo.tv.party.WatchPartyClient
 import com.forbiddenvideo.tv.data.IntroDb
+import com.forbiddenvideo.tv.data.MetaCache
 import com.forbiddenvideo.tv.debrid.DebridResolver
 import com.forbiddenvideo.tv.trakt.TraktClient
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +36,7 @@ class App : Application() {
     val party by lazy { WatchPartyClient(http) }
     val debrid by lazy { DebridResolver(http) }
     val introDb by lazy { IntroDb(http) }
+    val metaCache by lazy { MetaCache(addons) }
     val trakt by lazy { TraktClient(this, http) }
 
     /** Handed from the details / party screens to the player screen. */

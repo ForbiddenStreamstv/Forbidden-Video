@@ -54,6 +54,24 @@ data class CatalogDef(
         }
 
     val supportsSearch: Boolean get() = extraNamed("search") != null || extraRequired?.contains("search") == true
+
+    /** Genre choices the addon offers for this catalog (Stremio "genre" extra). */
+    val genres: List<String>
+        get() = extraNamed("genre")?.get("options")?.let { (it as? kotlinx.serialization.json.JsonArray) }
+            ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
+
+    /** True when the catalog can only be opened with a genre picked. */
+    val genreRequired: Boolean
+        get() = extraNamed("genre")?.get("isRequired")?.jsonPrimitive?.booleanOrNull == true || extraRequired?.contains("genre") == true
+
+    /** Can be shown on the Movies / TV Shows pages: nothing required except, at most, a genre. */
+    val browsable: Boolean
+        get() {
+            val required = extra.orEmpty().mapNotNull { it as? JsonObject }
+                .filter { it["isRequired"]?.jsonPrimitive?.booleanOrNull == true }
+                .mapNotNull { it["name"]?.jsonPrimitive?.contentOrNull } + extraRequired.orEmpty()
+            return required.all { it == "genre" }
+        }
 }
 
 @Serializable
@@ -212,7 +230,9 @@ data class MyListItem(
 data class Profile(
     val id: String,
     val name: String,
-    val color: Long = 0xFF5E7D2A,
+    val color: Long = 0xFF5E7D2A,   // no longer shown; kept so older saved profiles still load
+    /** Built-in avatar id (see ui/Avatars.kt). */
+    val avatar: String = "face",
     val isKids: Boolean = false,
     /** Only used for kids profiles: decides which age ratings are allowed. */
     val age: Int = 18,

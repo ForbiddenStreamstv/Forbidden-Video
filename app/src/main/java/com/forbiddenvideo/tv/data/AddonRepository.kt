@@ -64,8 +64,9 @@ class AddonRepository(context: Context, private val http: OkHttpClient) {
     fun homeRows(addons: List<InstalledAddon>): List<CatalogRow> =
         addons.flatMap { a -> a.manifest.catalogs.filter { it.showOnHome }.map { CatalogRow(a, it) } }
 
-    suspend fun fetchCatalog(row: CatalogRow, skip: Int = 0): List<Meta> {
-        val extra = if (skip > 0) "/skip=$skip" else ""
+    suspend fun fetchCatalog(row: CatalogRow, skip: Int = 0, genre: String? = null): List<Meta> {
+        val extras = listOfNotNull(genre?.let { "genre=${encodeComponent(it)}" }, if (skip > 0) "skip=$skip" else null)
+        val extra = if (extras.isEmpty()) "" else "/" + extras.joinToString("&")
         val url = "${row.addon.baseUrl}/catalog/${row.def.type}/${encodeComponent(row.def.id)}$extra.json"
         return AppJson.decodeFromString(CatalogResponse.serializer(), http.getText(url)).metas
     }

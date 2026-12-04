@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -37,6 +38,8 @@ import com.forbiddenvideo.tv.App
 import com.forbiddenvideo.tv.data.AppSettings
 import com.forbiddenvideo.tv.data.ContentRating
 import com.forbiddenvideo.tv.data.Profile
+import com.forbiddenvideo.tv.ui.AvatarImage
+import com.forbiddenvideo.tv.ui.Avatars
 import com.forbiddenvideo.tv.ui.ChoiceRow
 import com.forbiddenvideo.tv.ui.Muted
 import com.forbiddenvideo.tv.ui.PinDialog
@@ -59,7 +62,11 @@ fun ProfilePickerScreen(onProfileChosen: () -> Unit, onEdit: (String) -> Unit) {
     Column(Modifier.fillMaxSize().padding(48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         ScreenTitle(if (manage) "Manage profiles" else "Who's watching?")
         Spacer(Modifier.height(32.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        // Padding around the row leaves room for the highlighted tile to grow without being clipped.
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 32.dp, vertical = 28.dp),
+        ) {
             items(profiles, key = { it.id }) { p ->
                 ProfileTile(p) {
                     if (manage) {
@@ -72,12 +79,12 @@ fun ProfilePickerScreen(onProfileChosen: () -> Unit, onEdit: (String) -> Unit) {
                 }
             }
             item {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Card(onClick = { pending = { onEdit("new") } }, modifier = Modifier.size(120.dp)) {
+                Column(Modifier.width(170.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Card(onClick = { pending = { onEdit("new") } }, modifier = Modifier.size(132.dp)) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("+", fontSize = 48.sp) }
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Text("Add profile")
+                    Spacer(Modifier.height(16.dp))
+                    Text("Add profile", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             }
         }
@@ -96,15 +103,30 @@ fun ProfilePickerScreen(onProfileChosen: () -> Unit, onEdit: (String) -> Unit) {
 
 @Composable
 private fun ProfileTile(p: Profile, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Card(onClick = onClick, modifier = Modifier.size(120.dp)) {
-            Box(Modifier.fillMaxSize().background(Color(p.color)), contentAlignment = Alignment.Center) {
-                Text(p.name.take(1).uppercase(), fontSize = 52.sp, fontWeight = FontWeight.Bold)
-            }
+    var focused by remember { mutableStateOf(false) }
+    // Fixed-width column wider than the avatar: long names wrap onto two lines instead of being cut off.
+    Column(Modifier.width(170.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Card(
+            onClick = onClick,
+            modifier = Modifier.size(132.dp).onFocusChanged { focused = it.isFocused },
+            shape = androidx.tv.material3.CardDefaults.shape(androidx.compose.foundation.shape.RoundedCornerShape(26.dp)),
+            border = androidx.tv.material3.CardDefaults.border(
+                focusedBorder = androidx.tv.material3.Border(
+                    androidx.compose.foundation.BorderStroke(3.dp, androidx.tv.material3.MaterialTheme.colorScheme.primary),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+                ),
+            ),
+            scale = androidx.tv.material3.CardDefaults.scale(focusedScale = 1.08f),
+        ) {
+            AvatarImage(p.avatar, 132.dp, corner = 26.dp)
         }
-        Spacer(Modifier.height(10.dp))
-        Text(p.name)
-        if (p.isKids) Text("Kids · age ${p.age}", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(16.dp))
+        Text(
+            p.name, maxLines = 2, softWrap = true, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            fontSize = if (focused) 19.sp else 17.sp, fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal,
+        )
+        if (p.isKids) Text("Kids · age ${p.age}", color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -127,9 +149,9 @@ fun ProfileEditScreen(id: String, onDone: () -> Unit) {
         item { ScreenTitle(if (id == "new") "New profile" else "Edit profile") }
         item { SectionHeader("Profile") }
         item { TextSettingRow("Name", profile.name, hint = "e.g. Emma") { profile = profile.copy(name = it) } }
+        item { SectionHeader("Avatar") }
         item {
-            ChoiceRow("Colour", "●".repeat(ProfileColors.indexOf(profile.color).coerceAtLeast(0) + 1),
-                ProfileColors.indices.map { "●".repeat(it + 1) }) { v -> profile = profile.copy(color = ProfileColors[v.length - 1]) }
+            AvatarPicker(selected = profile.avatar) { profile = profile.copy(avatar = it) }
         }
         item {
             ToggleRow("Kids profile", "Only shows movies and series rated for the child's age", profile.isKids) {
@@ -182,6 +204,39 @@ fun ProfileEditScreen(id: String, onDone: () -> Unit) {
                 }
             }
             Spacer(Modifier.width(1.dp))
+        }
+    }
+}
+
+/** Grid of built-in avatars; the chosen one gets a ring. */
+@Composable
+private fun AvatarPicker(selected: String, onPick: (String) -> Unit) {
+    val accent = androidx.tv.material3.MaterialTheme.colorScheme.primary
+    Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Avatars.chunked(8).forEach { rowAvatars ->
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                rowAvatars.forEach { a ->
+                    val isSelected = a.id == selected
+                    Card(
+                        onClick = { onPick(a.id) },
+                        modifier = Modifier.size(84.dp),
+                        shape = androidx.tv.material3.CardDefaults.shape(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)),
+                        border = androidx.tv.material3.CardDefaults.border(
+                            border = if (isSelected) androidx.tv.material3.Border(
+                                androidx.compose.foundation.BorderStroke(3.dp, accent),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                            ) else androidx.tv.material3.Border.None,
+                            focusedBorder = androidx.tv.material3.Border(
+                                androidx.compose.foundation.BorderStroke(3.dp, com.forbiddenvideo.tv.ui.TextMain),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                            ),
+                        ),
+                        scale = androidx.tv.material3.CardDefaults.scale(focusedScale = 1.1f),
+                    ) {
+                        AvatarImage(a.id, 84.dp, corner = 18.dp)
+                    }
+                }
+            }
         }
     }
 }

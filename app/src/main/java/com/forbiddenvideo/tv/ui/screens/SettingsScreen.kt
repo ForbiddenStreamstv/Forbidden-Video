@@ -23,6 +23,7 @@ import androidx.compose.foundation.background
 import androidx.tv.material3.ListItem
 import androidx.tv.material3.Text
 import com.forbiddenvideo.tv.App
+import com.forbiddenvideo.tv.Routes
 import com.forbiddenvideo.tv.data.AppSettings
 import com.forbiddenvideo.tv.data.ContentRating
 import com.forbiddenvideo.tv.debrid.DebridResolver
@@ -36,14 +37,14 @@ import com.forbiddenvideo.tv.ui.TextSettingRow
 import com.forbiddenvideo.tv.ui.ToggleRow
 import kotlinx.coroutines.launch
 
-private val Sections = listOf("Profiles", "Appearance", "Home", "Playback", "Streams", "Debrid", "Trakt", "Integrations", "Watch Party", "Parental", "About")
+private val Sections = listOf("Profiles", "Appearance", "Home", "Playback", "Streams", "Addons", "Debrid", "Trakt", "Integrations", "Watch Party", "Parental", "About")
 
 
 private val Languages = listOf("en", "es", "fr", "de", "it", "pt", "nl", "ar", "hi", "ja", "ko", "zh")
 
 /** Two-pane settings like Nuvio: categories on the left, options on the right. */
 @Composable
-fun SettingsScreen(onEditProfile: (String) -> Unit) {
+fun SettingsScreen(onEditProfile: (String) -> Unit, onOpen: (String) -> Unit) {
     val app = App.instance
     val scope = rememberCoroutineScope()
     val s by app.settings.settings.collectAsState(initial = AppSettings())
@@ -66,6 +67,7 @@ fun SettingsScreen(onEditProfile: (String) -> Unit) {
                     item { SectionHeader("Profiles") }
                     item { ProfilesList(onEditProfile) }
                     item { ActionRow("Add profile", "Create an adult or kids profile") { onEditProfile("new") } }
+                    item { ActionRow("Switch profile", "Back to \"Who's watching?\"") { onOpen(Routes.PROFILES) } }
                 }
                 "Appearance" -> {
                     item { SectionHeader("Appearance") }
@@ -117,6 +119,10 @@ fun SettingsScreen(onEditProfile: (String) -> Unit) {
                     item { ToggleRow("Sort by quality", "4K first, then 1080p, 720p…", s.sortStreamsByQuality) { v -> update { it.copy(sortStreamsByQuality = v) } } }
                     item { ToggleRow("Hide streams that can't play", "Torrent-only and external links", s.hideUnplayableStreams) { v -> update { it.copy(hideUnplayableStreams = v) } } }
                 }
+                "Addons" -> {
+                    item { SectionHeader("Addons") }
+                    item { ActionRow("Manage addons", "Install, reorder, turn off or remove addons") { onOpen(Routes.ADDONS) } }
+                }
                 "Debrid" -> {
                     item { SectionHeader("Debrid") }
                     item {
@@ -158,14 +164,15 @@ fun SettingsScreen(onEditProfile: (String) -> Unit) {
                 "Integrations" -> {
                     item { SectionHeader("IMDb ratings") }
                     item {
-                        Text("IMDb scores and age ratings come from OMDb. Get a free key at omdbapi.com/apikey.aspx. " +
-                            "Kids profiles need this to check age ratings.", color = Muted, modifier = Modifier.padding(16.dp))
+                        Text("IMDb scores and age ratings are built in and work for everyone. You only need your own OMDb key " +
+                            "(free at omdbapi.com/apikey.aspx) if ratings ever stop loading.", color = Muted, modifier = Modifier.padding(16.dp))
                     }
-                    item { TextSettingRow("OMDb API key", s.omdbApiKey, hint = "e.g. a1b2c3d4", secret = true) { v -> update { it.copy(omdbApiKey = v) } } }
+                    item { TextSettingRow("Your own OMDb key (optional)", s.omdbApiKey, hint = "e.g. a1b2c3d4", secret = true) { v -> update { it.copy(omdbApiKey = v) } } }
                     item { ActionRow("Clear ratings cache") { app.ratings.clearCache() } }
                 }
                 "Watch Party" -> {
                     item { SectionHeader("Watch Party") }
+                    item { ActionRow("Join a watch party", "Type the code a friend gives you") { onOpen(Routes.PARTY) } }
                     item {
                         Text("Everyone in a party must use the same server. Run the server from the project's /server folder.",
                             color = Muted, modifier = Modifier.padding(16.dp))

@@ -44,7 +44,8 @@ jobs:
         run: |
           gradle --no-daemon assembleRelease \
             -PtraktClientId="${{ secrets.TRAKT_CLIENT_ID }}" \
-            -PtraktClientSecret="${{ secrets.TRAKT_CLIENT_SECRET }}"
+            -PtraktClientSecret="${{ secrets.TRAKT_CLIENT_SECRET }}" \
+            -PomdbApiKey="${{ secrets.OMDB_API_KEY }}"
           cp app/build/outputs/apk/release/app-release.apk ForbiddenVideo.apk
 
       - name: Keep the APK with this run

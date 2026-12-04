@@ -12,7 +12,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.forbiddenvideo.tv.data.AppSettings
+import com.forbiddenvideo.tv.ui.AppShell
 import com.forbiddenvideo.tv.ui.ForbiddenTheme
+import com.forbiddenvideo.tv.ui.screens.BrowseScreen
+import com.forbiddenvideo.tv.ui.screens.LibraryScreen
 import com.forbiddenvideo.tv.ui.screens.AddonsScreen
 import com.forbiddenvideo.tv.ui.screens.DetailScreen
 import com.forbiddenvideo.tv.ui.screens.HomeScreen
@@ -32,6 +35,9 @@ object Routes {
     const val SETTINGS = "settings"
     const val PARTY = "party"
     const val PLAYER = "player"
+    const val MOVIES = "movies"
+    const val SERIES = "series"
+    const val LIBRARY = "library"
     const val DETAIL = "detail/{type}/{id}"
 
     fun detail(type: String, id: String) = "detail/$type/${Uri.encode(id)}"
@@ -53,6 +59,19 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AppNavigation(nav: NavHostController) {
+    // Dock pages swap in place: going to one doesn't stack up history, and Back from any of them returns Home.
+    fun tab(route: String) = nav.navigate(route) {
+        popUpTo(Routes.HOME) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+    val switchProfile = { nav.navigate(Routes.PROFILES) { popUpTo(Routes.HOME) { inclusive = true } } }
+    val openTitle = { type: String, id: String -> nav.navigate(Routes.detail(type, id)) }
+
+    @Composable
+    fun Shell(route: String, content: @Composable () -> Unit) =
+        AppShell(currentRoute = route, onNavigate = { tab(it) }, onSwitchProfile = { switchProfile() }, content = content)
+
     NavHost(navController = nav, startDestination = Routes.PROFILES) {
         composable(Routes.PROFILES) {
             ProfilePickerScreen(
@@ -64,17 +83,24 @@ private fun AppNavigation(nav: NavHostController) {
             ProfileEditScreen(id = Uri.decode(entry.arguments?.getString("id") ?: "new"), onDone = { nav.popBackStack() })
         }
         composable(Routes.HOME) {
-            HomeScreen(
-                onOpen = { type, id -> nav.navigate(Routes.detail(type, id)) },
-                onResume = { nav.navigate(Routes.PLAYER) },
-                onNavigate = { route -> nav.navigate(route) },
-                onSwitchProfile = { nav.navigate(Routes.PROFILES) { popUpTo(Routes.HOME) { inclusive = true } } },
-            )
+            Shell(Routes.HOME) { HomeScreen(onOpen = openTitle, onResume = { nav.navigate(Routes.PLAYER) }) }
         }
-        composable(Routes.SEARCH) { SearchScreen(onOpen = { type, id -> nav.navigate(Routes.detail(type, id)) }) }
-        composable(Routes.ADDONS) { AddonsScreen() }
-        composable(Routes.SETTINGS) { SettingsScreen(onEditProfile = { id -> nav.navigate(Routes.profileEdit(id)) }) }
-        composable(Routes.PARTY) { WatchPartyScreen(onStartPlayback = { nav.navigate(Routes.PLAYER) }) }
+        composable(Routes.SEARCH) { Shell(Routes.SEARCH) { SearchScreen(onOpen = openTitle) } }
+        composable(Routes.MOVIES) { Shell(Routes.MOVIES) { BrowseScreen(type = "movie", onOpen = openTitle) } }
+        composable(Routes.SERIES) { Shell(Routes.SERIES) { BrowseScreen(type = "series", onOpen = openTitle) } }
+        composable(Routes.LIBRARY) {
+            Shell(Routes.LIBRARY) { LibraryScreen(onOpen = openTitle, onResume = { nav.navigate(Routes.PLAYER) }) }
+        }
+        composable(Routes.SETTINGS) {
+            Shell(Routes.SETTINGS) {
+                SettingsScreen(
+                    onEditProfile = { id -> nav.navigate(Routes.profileEdit(id)) },
+                    onOpen = { route -> if (route == Routes.PROFILES) switchProfile() else nav.navigate(route) },
+                )
+            }
+        }
+        composable(Routes.ADDONS) { Shell(Routes.SETTINGS) { AddonsScreen() } }
+        composable(Routes.PARTY) { Shell(Routes.SETTINGS) { WatchPartyScreen(onStartPlayback = { nav.navigate(Routes.PLAYER) }) } }
         composable(Routes.DETAIL) { entry ->
             DetailScreen(
                 type = entry.arguments?.getString("type") ?: "movie",

@@ -13,11 +13,13 @@ android {
         applicationId = "com.forbiddenvideo.tv"
         minSdk = 23
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
 
         // Trakt API app credentials (https://trakt.tv/oauth/applications). Set them in gradle.properties.
         buildConfigField("String", "TRAKT_CLIENT_ID", "\"${project.findProperty("traktClientId") ?: ""}\"")
+        // Built-in OMDb key so IMDb ratings and age ratings work for everyone without their own key.
+        buildConfigField("String", "OMDB_API_KEY", "\"${project.findProperty("omdbApiKey") ?: ""}\"")
         buildConfigField("String", "TRAKT_CLIENT_SECRET", "\"${project.findProperty("traktClientSecret") ?: ""}\"")
     }
 
