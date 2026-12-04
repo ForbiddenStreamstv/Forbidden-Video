@@ -71,7 +71,7 @@ class ForbiddenAccount @Inject constructor(
             _state.value = State(username = null, busy = false, message = msg)
             return false
         }
-        val name = obj.optString("username", username.trim())
+        val name = obj?.optString("username", username.trim()) ?: username.trim()
         prefs.edit().putString(KEY_TOKEN, newToken).putString(KEY_USER, name).apply()
         _state.value = State(username = name, busy = true, message = null)
         val synced = syncAddons()
