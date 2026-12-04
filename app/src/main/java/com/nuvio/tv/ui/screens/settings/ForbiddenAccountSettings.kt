@@ -56,14 +56,16 @@ class ForbiddenAccountViewModel @Inject constructor(
     fun signOut() = account.signOut()
 }
 
-/** Forbidden Video: Settings → Account. Username + password for the Forbidden Video website. */
+/**
+ * Forbidden Video: Settings → Account. Signing in happens on the full-screen sign-in when the
+ * app opens, and addons sync automatically every time the app opens, so this page only signs out.
+ */
 @Composable
 internal fun ForbiddenAccountSettingsContent(
     initialFocusRequester: FocusRequester?,
     viewModel: ForbiddenAccountViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val site = viewModel.account.siteUrl.removePrefix("https://").removePrefix("http://")
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -71,66 +73,17 @@ internal fun ForbiddenAccountSettingsContent(
     ) {
         SettingsDetailHeader(
             title = "Account",
-            subtitle = if (state.signedIn) "Signed in as ${state.username}"
-            else "Sign in to load the addons from your Forbidden Video account"
+            subtitle = state.username?.let { "Signed in as $it" } ?: "Not signed in"
         )
-        SettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
-            if (!viewModel.account.isConfigured) {
-                Text(
-                    "The account website hasn't been connected to this build yet.",
-                    color = NuvioTheme.colors.TextSecondary
-                )
-            } else if (state.signedIn) {
-                SettingsActionRow(
-                    title = "Sync addons now",
-                    subtitle = "Load the addon list from $site",
-                    trailingIcon = Icons.Default.Sync,
-                    enabled = !state.busy,
-                    onClick = { viewModel.sync() },
-                    modifier = initialFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier
-                )
+        if (state.signedIn) {
+            SettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
                 SettingsActionRow(
                     title = "Sign out",
                     subtitle = state.username,
                     trailingIcon = Icons.AutoMirrored.Filled.Logout,
-                    enabled = !state.busy,
-                    onClick = { viewModel.signOut() }
-                )
-            } else {
-                var username by remember { mutableStateOf("") }
-                var password by remember { mutableStateOf("") }
-                val passwordFocus = remember { FocusRequester() }
-                AccountTextField(
-                    label = "Username",
-                    value = username,
-                    onValueChange = { username = it.take(32) },
-                    keyboardType = KeyboardType.Text,
-                    imeAction = ImeAction.Next,
-                    onIme = { runCatching { passwordFocus.requestFocus() } },
+                    onClick = { viewModel.signOut() },
                     modifier = initialFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier
                 )
-                AccountTextField(
-                    label = "Password",
-                    value = password,
-                    onValueChange = { password = it.take(128) },
-                    keyboardType = KeyboardType.Password,
-                    imeAction = ImeAction.Done,
-                    password = true,
-                    onIme = {
-                        if (username.isNotBlank() && password.isNotEmpty()) viewModel.signIn(username, password)
-                    },
-                    modifier = Modifier.focusRequester(passwordFocus)
-                )
-                SettingsActionRow(
-                    title = if (state.busy) "Signing in…" else "Sign in",
-                    subtitle = "Use your Forbidden Video username and password",
-                    trailingIcon = Icons.AutoMirrored.Filled.Login,
-                    enabled = !state.busy && username.isNotBlank() && password.isNotEmpty(),
-                    onClick = { viewModel.signIn(username, password) }
-                )
-            }
-            state.message?.let {
-                Text(it, color = NuvioTheme.colors.Secondary, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
             }
         }
     }
