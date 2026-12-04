@@ -1,6 +1,8 @@
 <resources>
-    <style name="Theme.Forbidden" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0A0D08</item>
-        <item name="android:statusBarColor">#0A0D08</item>
+
+    <style name="Theme.MyApplication" parent="Theme.AppCompat.DayNight.NoActionBar" />
+
+    <style name="Theme.MyApplication.Launcher" parent="Theme.MyApplication">
+        <item name="android:windowBackground">@drawable/splash_screen_background</item>
     </style>
 </resources>

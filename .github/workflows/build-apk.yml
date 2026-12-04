@@ -1,7 +1,7 @@
 name: Build APK
 
-# Builds the Android TV APK on every push to main (or by hand from the Actions tab)
-# and publishes it to the "latest" release, so this link always gets the newest build:
+# Builds Forbidden Video and publishes it as a GitHub release (v2.0.<run number>).
+# The app's built-in updater checks these releases, and this link always gets the newest build:
 # https://github.com/ForbiddenStreamstv/Forbidden-Video/releases/latest/download/ForbiddenVideo.apk
 
 on:
@@ -12,9 +12,14 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: build-apk
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -22,10 +27,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.14.3"
+          cache: gradle
 
       # Android only installs an update signed with the same key as the installed app.
       # Until a release key is added as repo secrets, keep the same debug key from build to build.
@@ -35,48 +37,62 @@ jobs:
           path: ~/.android/debug.keystore
           key: forbidden-video-debug-keystore-v1
 
-      - name: Restore signing key
+      - name: Restore release signing key (if set up)
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
         run: |
           if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
             echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
             echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "CI_USE_DEBUG_SIGNING=true" >> "$GITHUB_ENV"
           fi
 
-      - name: Build release APK
+      - name: Write local.properties from secrets
+        env:
+          TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+          TRAKT_CLIENT_SECRET: ${{ secrets.TRAKT_CLIENT_SECRET }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          PREMIUMIZE_CLIENT_ID: ${{ secrets.PREMIUMIZE_CLIENT_ID }}
+        run: |
+          {
+            echo "TRAKT_CLIENT_ID=$TRAKT_CLIENT_ID"
+            echo "TRAKT_CLIENT_SECRET=$TRAKT_CLIENT_SECRET"
+            echo "TMDB_API_KEY=$TMDB_API_KEY"
+            echo "PREMIUMIZE_CLIENT_ID=$PREMIUMIZE_CLIENT_ID"
+            echo "INTRODB_API_URL=https://api.introdb.app/"
+          } > local.properties
+
+      - name: Build release APKs
         env:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
-          gradle --no-daemon assembleRelease \
-            -PtraktClientId="${{ secrets.TRAKT_CLIENT_ID }}" \
-            -PtraktClientSecret="${{ secrets.TRAKT_CLIENT_SECRET }}" \
-            -PomdbApiKey="${{ secrets.OMDB_API_KEY }}" \
-            -PbuildNumber="${{ github.run_number }}"
-          cp app/build/outputs/apk/release/app-release.apk ForbiddenVideo.apk
-          # What the app's updater reads to know a newer build exists.
-          jq -n --argjson c ${{ github.run_number }} --arg n "$(git log -1 --pretty=%s)" \
-            '{versionCode: $c, versionName: ("1.3." + ($c|tostring)), notes: $n,
-              apkUrl: "https://github.com/${{ github.repository }}/releases/latest/download/ForbiddenVideo.apk"}' > version.json
-          cat version.json
+          chmod +x gradlew
+          ./gradlew :app:assembleFullRelease --stacktrace \
+            -PbuildNumber="${{ github.run_number }}" \
+            -PomdbApiKey="${{ secrets.OMDB_API_KEY }}"
+          mkdir -p out
+          cp app/build/outputs/apk/full/release/*.apk out/
+          cp out/*universal*.apk out/ForbiddenVideo.apk
+          ls -la out
 
-      - name: Keep the APK with this run
+      - name: Keep the APKs with this run
         uses: actions/upload-artifact@v4
         with:
-          name: ForbiddenVideo-apk
-          path: ForbiddenVideo.apk
+          name: ForbiddenVideo-apks
+          path: out/*.apk
 
-      - name: Publish to the "latest" release
+      - name: Publish release v2.0.${{ github.run_number }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
-          name: Forbidden Video (latest build)
+          tag_name: v2.0.${{ github.run_number }}
+          name: Forbidden Video 2.0.${{ github.run_number }}
           body: |
-            Newest build of Forbidden Video for Android TV, from commit ${{ github.sha }}.
+            Forbidden Video for Android TV, build ${{ github.run_number }} (commit ${{ github.sha }}).
             Download: https://github.com/${{ github.repository }}/releases/latest/download/ForbiddenVideo.apk
-          files: |
-            ForbiddenVideo.apk
-            version.json
+
+            Based on Nuvio TV (https://github.com/NuvioMedia/NuvioTV), GPL-3.0.
+          files: out/*.apk
           make_latest: true
