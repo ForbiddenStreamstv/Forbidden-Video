@@ -16,3 +16,4 @@ Forbidden Video is a modified version of [Nuvio TV](https://github.com/NuvioMedi
 - Profiles: kids age option in the create/edit profile forms; kids profiles look like regular profiles. Unrated titles pass the kids filter only for family/kids genres.
 - Left dock: Movies and TV Shows entries open Discover preset to that type (type dropdown removed); the profile sits at the bottom of the dock.
 - Accounts: username/password sign-in (`core/fvaccount/ForbiddenAccount`, Settings → Account) against the Forbidden Video website in `/site` (Cloudflare Worker + D1), which stores each account's addon list. Replaces the Nuvio account panel.
+- Debrid is configured inside the stream addons on the account website, not in the app: the Debrid settings page is hidden and torrent-only results (which the app can't play) are hidden from stream lists.

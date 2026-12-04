@@ -156,13 +156,21 @@ class StreamRepositoryImpl @Inject constructor(
             }.map { result ->
                 // Cached results predate releases tried since: label and arrange them on every delivery.
                 if (result !is NetworkResult.Success) result
-                else NetworkResult.Success(BuiltInUsenetService.arrangeOutcomes(result.data, unplayable::contains, unplayable::played,
+                else NetworkResult.Success(BuiltInUsenetService.arrangeOutcomes(withoutRawTorrents(result.data), unplayable::contains, unplayable::played,
                     sourceConfiguration.usenetSources.availableFirst, unplayable::sibling))
             }
         )
     }
 
     private val unplayable by lazy { UnplayableReleases.get(context) }
+
+    /**
+     * Forbidden Video: debrid comes through the stream addons on the website (their links carry the
+     * debrid key and return playable links). Torrent-only results can't play here, so they're hidden.
+     */
+    private fun withoutRawTorrents(groups: List<AddonStreams>): List<AddonStreams> =
+        groups.map { group -> group.copy(streams = group.streams.filterNot { it.isTorrent() }) }
+            .filter { it.streams.isNotEmpty() }
     override suspend fun getCachedStreamsFromAllAddons(
         type: String,
         videoId: String,
@@ -769,7 +777,7 @@ class StreamRepositoryImpl @Inject constructor(
             is NetworkResult.Success -> {
                 val streams = result.data.streams?.map { 
                     it.toDomain(addonName, addonLogo) 
-                } ?: emptyList()
+                }?.filterNot { it.isTorrent() } ?: emptyList()
                 Log.d(TAG, "Streams success addon=$addonName count=${streams.size} url=$streamUrl")
                 NetworkResult.Success(streams)
             }

@@ -36,6 +36,8 @@ internal fun visibleSettingsCategories(
         SettingsCategory.WATCH_PARTY -> isWatchPartyAvailable
         SettingsCategory.EXPERIENCE,
         SettingsCategory.APPEARANCE,
+        // Forbidden Video: no Debrid page — debrid is set up in the stream addons on the website.
+        SettingsCategory.INTEGRATION,
         SettingsCategory.ADVANCED,
         SettingsCategory.DEBUG -> false
         else -> true
