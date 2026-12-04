@@ -27,6 +27,14 @@ jobs:
         with:
           gradle-version: "8.14.3"
 
+      # Android only installs an update signed with the same key as the installed app.
+      # Until a release key is added as repo secrets, keep the same debug key from build to build.
+      - name: Reuse the same signing key between builds
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: forbidden-video-debug-keystore-v1
+
       - name: Restore signing key
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
@@ -45,8 +53,14 @@ jobs:
           gradle --no-daemon assembleRelease \
             -PtraktClientId="${{ secrets.TRAKT_CLIENT_ID }}" \
             -PtraktClientSecret="${{ secrets.TRAKT_CLIENT_SECRET }}" \
-            -PomdbApiKey="${{ secrets.OMDB_API_KEY }}"
+            -PomdbApiKey="${{ secrets.OMDB_API_KEY }}" \
+            -PbuildNumber="${{ github.run_number }}"
           cp app/build/outputs/apk/release/app-release.apk ForbiddenVideo.apk
+          # What the app's updater reads to know a newer build exists.
+          jq -n --argjson c ${{ github.run_number }} --arg n "$(git log -1 --pretty=%s)" \
+            '{versionCode: $c, versionName: ("1.3." + ($c|tostring)), notes: $n,
+              apkUrl: "https://github.com/${{ github.repository }}/releases/latest/download/ForbiddenVideo.apk"}' > version.json
+          cat version.json
 
       - name: Keep the APK with this run
         uses: actions/upload-artifact@v4
@@ -62,5 +76,7 @@ jobs:
           body: |
             Newest build of Forbidden Video for Android TV, from commit ${{ github.sha }}.
             Download: https://github.com/${{ github.repository }}/releases/latest/download/ForbiddenVideo.apk
-          files: ForbiddenVideo.apk
+          files: |
+            ForbiddenVideo.apk
+            version.json
           make_latest: true

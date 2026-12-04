@@ -301,6 +301,8 @@ data class AppSettings(
     // Parental controls
     val parentalPin: String = "",
     val lockAdultProfiles: Boolean = true,
+    // Updates
+    val autoCheckUpdates: Boolean = true,         // look for a new build each time the app opens
 ) {
     val debridReady: Boolean get() = debridService != "None" && debridApiKey.isNotBlank()
 }

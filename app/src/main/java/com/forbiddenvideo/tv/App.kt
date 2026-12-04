@@ -11,6 +11,7 @@ import com.forbiddenvideo.tv.data.IntroDb
 import com.forbiddenvideo.tv.data.MetaCache
 import com.forbiddenvideo.tv.debrid.DebridResolver
 import com.forbiddenvideo.tv.trakt.TraktClient
+import com.forbiddenvideo.tv.update.Updater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,6 +38,7 @@ class App : Application() {
     val debrid by lazy { DebridResolver(http) }
     val introDb by lazy { IntroDb(http) }
     val metaCache by lazy { MetaCache(addons) }
+    val updater by lazy { Updater(this, http) }
     val trakt by lazy { TraktClient(this, http) }
 
     /** Handed from the details / party screens to the player screen. */

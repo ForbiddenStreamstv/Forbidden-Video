@@ -13,6 +13,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.forbiddenvideo.tv.data.AppSettings
 import com.forbiddenvideo.tv.ui.AppShell
+import com.forbiddenvideo.tv.update.UpdateCheck
 import com.forbiddenvideo.tv.ui.ForbiddenTheme
 import com.forbiddenvideo.tv.ui.screens.BrowseScreen
 import com.forbiddenvideo.tv.ui.screens.LibraryScreen
@@ -52,6 +53,7 @@ class MainActivity : ComponentActivity() {
             val settings by app.settings.settings.collectAsState(initial = AppSettings())
             ForbiddenTheme(accent = settings.accentColor) {
                 AppNavigation(rememberNavController())
+                UpdateCheck(settings)
             }
         }
     }

@@ -13,8 +13,10 @@ android {
         applicationId = "com.forbiddenvideo.tv"
         minSdk = 23
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3.0"
+        // The GitHub build passes its run number, so every new build has a higher version (needed for in-app updates).
+        val buildNumber = (project.findProperty("buildNumber") as String?)?.toIntOrNull()
+        versionCode = buildNumber ?: 4
+        versionName = "1.3.${buildNumber ?: 0}"
 
         // Trakt API app credentials (https://trakt.tv/oauth/applications). Set them in gradle.properties.
         buildConfigField("String", "TRAKT_CLIENT_ID", "\"${project.findProperty("traktClientId") ?: ""}\"")

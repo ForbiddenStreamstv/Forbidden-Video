@@ -199,7 +199,8 @@ fun SettingsScreen(onEditProfile: (String) -> Unit, onOpen: (String) -> Unit) {
                 }
                 "About" -> {
                     item { SectionHeader("About") }
-                    item { ActionRow("Forbidden Video", "Version 1.2.0 · Stremio-compatible addon player for Android TV") {} }
+                    item { UpdateRows(s.autoCheckUpdates) { v -> update { it.copy(autoCheckUpdates = v) } } }
+                    item { ActionRow("Forbidden Video", "Version ${com.forbiddenvideo.tv.BuildConfig.VERSION_NAME} · Stremio-compatible addon player for Android TV") {} }
                     item {
                         Text("This app doesn't host or provide any content. Only install addons for content you have the rights to watch.",
                             color = Muted, modifier = Modifier.padding(16.dp))
@@ -281,4 +282,25 @@ private fun TraktConnectRow() {
             }
         }
     }
+}
+
+/** "Check for updates" + the automatic check switch. */
+@Composable
+private fun UpdateRows(autoCheck: Boolean, onAutoCheck: (Boolean) -> Unit) {
+    val app = App.instance
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf<String?>(null) }
+    var found by remember { mutableStateOf<com.forbiddenvideo.tv.update.UpdateInfo?>(null) }
+    Column {
+        ActionRow("Check for updates", status ?: "You have version ${com.forbiddenvideo.tv.BuildConfig.VERSION_NAME}") {
+            status = "Checking…"
+            scope.launch {
+                val info = app.updater.check()
+                status = if (info == null) "You're up to date" else "Version ${info.versionName} is available"
+                found = info
+            }
+        }
+        ToggleRow("Check for updates automatically", "Each time the app opens", autoCheck, onAutoCheck)
+    }
+    found?.let { com.forbiddenvideo.tv.update.UpdateDialog(it, onDismiss = { found = null }) }
 }
