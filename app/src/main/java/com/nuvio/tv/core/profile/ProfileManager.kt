@@ -51,7 +51,25 @@ class ProfileManager @Inject constructor(
     val startupSplashEnabled: StateFlow<Boolean> = profileDataStore.startupSplashEnabled
         .stateIn(scope, SharingStarted.Eagerly, true)
 
+    // Forbidden Video: a second copy of each kids age, so a kids profile keeps its limits
+    // even if the profile list is ever rewritten (sync, restore, older app data).
+    private val kidsBackup = context.getSharedPreferences("forbidden_kids_ages", Context.MODE_PRIVATE)
+
+    private fun backupKidsAge(profile: UserProfile) {
+        val key = "age_${profile.id}"
+        val editor = kidsBackup.edit()
+        if (profile.kidsAge != null) editor.putInt(key, profile.kidsAge) else editor.remove(key)
+        editor.apply()
+    }
+
+    private fun withKidsBackup(list: List<UserProfile>): List<UserProfile> = list.map { p ->
+        val key = "age_${p.id}"
+        if (p.id != 1 && p.kidsAge == null && kidsBackup.contains(key)) p.copy(kidsAge = kidsBackup.getInt(key, 0))
+        else p
+    }
+
     val profiles: StateFlow<List<UserProfile>> = profileDataStore.profilesList
+        .map { withKidsBackup(it) }
         .stateIn(scope, SharingStarted.Eagerly, listOf(
             UserProfile(id = 1, name = context.getString(R.string.profile_default_name, 1), avatarColorHex = "#1E88E5")
         ))
@@ -106,6 +124,7 @@ class ProfileManager @Inject constructor(
             avatarId = avatarId
         )
         factory.markProfileCreated(nextId)
+        kidsBackup.edit().remove("age_$nextId").apply()
         profileDataStore.upsertProfile(profile)
         profiles.first { entries -> entries.any { it.id == nextId } }
         return profile
@@ -115,6 +134,7 @@ class ProfileManager @Inject constructor(
         if (id == 1) return false
         if (profiles.value.none { it.id == id }) return false
         removeLocalProfileData(id)
+        kidsBackup.edit().remove("age_$id").apply()
         profileDataStore.deleteProfile(id)
         return true
     }
@@ -140,6 +160,7 @@ class ProfileManager @Inject constructor(
 
     suspend fun updateProfile(profile: UserProfile): Boolean {
         if (profiles.value.none { it.id == profile.id }) return false
+        backupKidsAge(profile)
         profileDataStore.upsertProfile(profile)
         return true
     }

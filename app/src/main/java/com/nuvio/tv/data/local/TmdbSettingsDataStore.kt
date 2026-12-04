@@ -51,7 +51,8 @@ class TmdbSettingsDataStore @Inject constructor(
     val settings: StateFlow<TmdbSettings> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { prefs ->
             TmdbSettings(
-                enabled = prefs[enabledKey] ?: false,
+                // Forbidden Video: on whenever a TMDB key is built in (its settings page is hidden).
+                enabled = com.nuvio.tv.BuildConfig.TMDB_API_KEY.isNotBlank() || (prefs[enabledKey] ?: false),
                 modernHomeEnabled = prefs[modernHomeEnabledKey] ?: false,
                 enrichContinueWatching = prefs[enrichContinueWatchingKey] ?: true,
                 language = prefs[languageKey] ?: "en",

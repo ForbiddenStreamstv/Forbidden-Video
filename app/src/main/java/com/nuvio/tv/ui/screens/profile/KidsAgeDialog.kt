@@ -1,34 +1,30 @@
 package com.nuvio.tv.ui.screens.profile
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -36,12 +32,12 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Text
 import com.nuvio.tv.core.profile.KidsContentFilter
-import com.nuvio.tv.domain.model.UserProfile
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 /**
- * Forbidden Video: choose whether a profile is a kids profile and the child's age.
- * If the main profile has a PIN, that PIN is needed first, so a child can't change their own limits.
+ * Forbidden Video: pick a kids profile's age from a simple list (Off, 3 … 17).
+ * If the main profile has a PIN, it is entered first with on-screen number buttons
+ * (works with any TV remote), so a child can't change their own limits.
  */
 @Composable
 fun KidsAgeDialog(
@@ -53,84 +49,143 @@ fun KidsAgeDialog(
     onDismiss: () -> Unit,
 ) {
     var unlocked by remember { mutableStateOf(!requiresParentPin) }
-    var pin by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    val firstFocus = remember { FocusRequester() }
-
-    LaunchedEffect(unlocked) { runCatching { firstFocus.requestFocus() } }
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier.width(560.dp)
+            Modifier
+                .width(460.dp)
                 .background(NuvioTheme.colors.BackgroundCard, RoundedCornerShape(20.dp))
-                .padding(28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Kids profile · $profileName", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = NuvioTheme.colors.TextPrimary)
-
+            Text(
+                "Kids profile · $profileName",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = NuvioTheme.colors.TextPrimary
+            )
             if (!unlocked) {
-                Text("Enter the main profile's PIN to change this.", color = NuvioTheme.colors.TextSecondary)
-                Box(
-                    Modifier.fillMaxWidth().height(56.dp)
-                        .border(2.dp, NuvioTheme.colors.Secondary, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    BasicTextField(
-                        value = pin,
-                        onValueChange = { v -> pin = v.filter(Char::isDigit).take(8) },
-                        singleLine = true,
-                        textStyle = TextStyle(color = NuvioTheme.colors.TextPrimary, fontSize = 22.sp),
-                        cursorBrush = SolidColor(NuvioTheme.colors.Secondary),
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                        modifier = Modifier.fillMaxWidth().focusRequester(firstFocus),
-                    )
-                }
-                error?.let { Text(it, color = Color(0xFFE5484D), fontSize = 14.sp) }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button(onClick = {
-                        onVerifyParentPin(pin) { ok -> if (ok) { unlocked = true; error = null } else error = "Wrong PIN" }
-                    }) { Text("Continue") }
-                    Button(
-                        onClick = onDismiss,
-                        colors = ButtonDefaults.colors(containerColor = NuvioTheme.colors.BackgroundElevated),
-                    ) { Text("Cancel") }
-                }
+                ParentPinPad(
+                    onSubmit = { pin, showError ->
+                        onVerifyParentPin(pin) { ok -> if (ok) unlocked = true else showError() }
+                    },
+                    onCancel = onDismiss
+                )
             } else {
-                Text(
-                    "Kids profiles only show movies and series rated for the child's age. " +
-                        "Unrated titles only show if they are family or kids titles.",
-                    color = NuvioTheme.colors.TextSecondary, fontSize = 15.sp,
+                AgeList(
+                    currentAge = currentAge,
+                    onPick = onSave
                 )
-                KidsContentFilter.AgeChoices.chunked(4).forEachIndexed { rowIndex, row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        row.forEachIndexed { i, age ->
-                            val selected = age == currentAge
-                            Button(
-                                onClick = { onSave(age) },
-                                modifier = Modifier.width(115.dp).then(if (rowIndex == 0 && i == 0) Modifier.focusRequester(firstFocus) else Modifier),
-                                colors = if (selected) ButtonDefaults.colors(
-                                    containerColor = NuvioTheme.colors.Secondary,
-                                    contentColor = NuvioTheme.colors.OnSecondary,
-                                ) else ButtonDefaults.colors(containerColor = NuvioTheme.colors.BackgroundElevated),
-                            ) {
-                                Text(if (age == null) "Adult" else "Age $age", modifier = Modifier.fillMaxWidth())
-                            }
-                        }
-                    }
-                }
-                Text(
-                    currentAge?.let { "Now: ${KidsContentFilter.describe(it)}" } ?: "Now: adult (no limits)",
-                    color = NuvioTheme.colors.TextSecondary, fontSize = 13.sp,
-                )
-                if (!requiresParentPin) {
+            }
+        }
+    }
+}
+
+@Composable
+private fun AgeList(currentAge: Int?, onPick: (Int?) -> Unit) {
+    val choices = KidsContentFilter.AgeChoices
+    val selectedIndex = choices.indexOf(currentAge).coerceAtLeast(0)
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (selectedIndex - 2).coerceAtLeast(0))
+    val selectedFocus = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        repeat(2) { withFrameNanos { } }
+        runCatching { selectedFocus.requestFocus() }
+    }
+
+    Text(
+        "Choose the child's age. Only movies and shows rated for that age will show.",
+        color = NuvioTheme.colors.TextSecondary,
+        fontSize = 14.sp
+    )
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 360.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        itemsIndexed(choices) { index, age ->
+            val selected = index == selectedIndex
+            Button(
+                onClick = { onPick(age) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (selected) Modifier.focusRequester(selectedFocus) else Modifier),
+                colors = if (selected) ButtonDefaults.colors(
+                    containerColor = NuvioTheme.colors.Secondary,
+                    contentColor = NuvioTheme.colors.OnSecondary,
+                ) else ButtonDefaults.colors(containerColor = NuvioTheme.colors.BackgroundElevated),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(if (age == null) "Off (adult)" else "Age $age", fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Tip: set a PIN on the main profile (hold it on the profile screen) so kids can't switch to it or change these limits.",
-                        color = Color(0xFFD9B44A), fontSize = 13.sp,
+                        if (age == null) "Everything" else KidsContentFilter.describe(age),
+                        fontSize = 12.sp
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ParentPinPad(
+    onSubmit: (pin: String, showError: () -> Unit) -> Unit,
+    onCancel: () -> Unit
+) {
+    var pin by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    val firstKey = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        repeat(2) { withFrameNanos { } }
+        runCatching { firstKey.requestFocus() }
+    }
+
+    Text("Enter the main profile's PIN", color = NuvioTheme.colors.TextSecondary)
+    Text(
+        if (pin.isEmpty()) "– – – –" else "●".repeat(pin.length),
+        fontSize = 28.sp,
+        color = NuvioTheme.colors.TextPrimary,
+        modifier = Modifier.fillMaxWidth()
+    )
+    error?.let { Text(it, color = Color(0xFFE5484D), fontSize = 14.sp) }
+
+    val rows = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("⌫", "0", "OK"))
+    rows.forEachIndexed { r, row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEachIndexed { c, key ->
+                Button(
+                    onClick = {
+                        when (key) {
+                            "⌫" -> pin = pin.dropLast(1)
+                            "OK" -> if (pin.isNotEmpty()) onSubmit(pin) {
+                                error = "Wrong PIN"
+                                pin = ""
+                            }
+                            else -> if (pin.length < 8) { pin += key; error = null }
+                        }
+                    },
+                    modifier = Modifier
+                        .width(128.dp)
+                        .then(if (r == 0 && c == 0) Modifier.focusRequester(firstKey) else Modifier),
+                    colors = if (key == "OK") ButtonDefaults.colors(
+                        containerColor = NuvioTheme.colors.Secondary,
+                        contentColor = NuvioTheme.colors.OnSecondary
+                    ) else ButtonDefaults.colors(containerColor = NuvioTheme.colors.BackgroundElevated),
+                ) {
+                    Text(key, modifier = Modifier.fillMaxWidth(), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+    Button(
+        onClick = onCancel,
+        colors = ButtonDefaults.colors(containerColor = NuvioTheme.colors.BackgroundElevated),
+    ) { Text("Cancel") }
 }

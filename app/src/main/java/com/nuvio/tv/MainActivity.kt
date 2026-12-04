@@ -79,6 +79,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.BlendMode
@@ -1145,8 +1146,11 @@ open class MainActivity : ComponentActivity() {
                         strNavLibrary,
                         strNavCalendar,
                         strNavSettings,
-                        discoverLocation
+                        discoverLocation,
+                        activeProfile?.isKids
                     ) {
+                        // Forbidden Video: kids profiles can't open Settings.
+                        val kidsProfileActive = activeProfile?.isKids == true
                         buildList {
                             add(
                                 DrawerItem(
@@ -1191,13 +1195,23 @@ open class MainActivity : ComponentActivity() {
                                     icon = Icons.Default.CalendarMonth
                                 )
                             )
-                            add(
-                                DrawerItem(
-                                    route = Screen.Settings.route,
-                                    label = strNavSettings,
-                                    iconRes = R.raw.sidebar_settings
+                            if (!kidsProfileActive) {
+                                add(
+                                    DrawerItem(
+                                        route = Screen.Settings.route,
+                                        label = strNavSettings,
+                                        iconRes = R.raw.sidebar_settings
+                                    )
                                 )
-                            )
+                            }
+                        }
+                    }
+                    LaunchedEffect(activeProfile?.isKids, currentRoute) {
+                        if (activeProfile?.isKids == true && currentRoute?.startsWith(Screen.Settings.route) == true) {
+                            navController.navigate(Screen.Home.route) {
+                                popUpTo(navController.graph.startDestinationId) { saveState = false }
+                                launchSingleTop = true
+                            }
                         }
                     }
                     val selectedDrawerRoute = drawerItems.firstOrNull { item ->
@@ -1557,6 +1571,8 @@ private fun LegacySidebarScaffold(
     val focusManager = LocalFocusManager.current
     val isRtl = isRtlLayout()
     val contentFocusRequester = remember { FocusRequester() }
+    // Forbidden Video: returns focus to the exact item you were on when the dock closes.
+    val contentRestoreRequester = remember { FocusRequester() }
     var pendingContentFocusTransfer by remember { mutableStateOf(false) }
     var pendingSidebarFocusRequest by remember { mutableStateOf(false) }
     var drawerHasFocus by remember { mutableStateOf(false) }
@@ -1630,6 +1646,7 @@ private fun LegacySidebarScaffold(
                             if (keyEvent.key == closeKey && keyEvent.type == KeyEventType.KeyDown) {
                                 drawerState.setValue(DrawerValue.Closed)
                                 pendingContentFocusTransfer = false
+                                runCatching { contentRestoreRequester.requestFocus() }
                                 true
                             } else {
                                 false
@@ -1786,12 +1803,19 @@ private fun LegacySidebarScaffold(
                 LocalRootContentInset provides rootContentInset,
                 LocalContentFocusRequester provides contentFocusRequester
             ) {
-                NuvioNavHost(
-                    navController = navController,
-                    startDestination = startDestination,
-                    hideBuiltInHeaders = hideBuiltInHeaders,
-                    discoverIsRoot = Screen.Discover.route in rootRoutes
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .focusRequester(contentRestoreRequester)
+                        .focusRestorer()
+                ) {
+                    NuvioNavHost(
+                        navController = navController,
+                        startDestination = startDestination,
+                        hideBuiltInHeaders = hideBuiltInHeaders,
+                        discoverIsRoot = Screen.Discover.route in rootRoutes
+                    )
+                }
             }
         }
     }
@@ -2005,6 +2029,8 @@ private fun ModernSidebarScaffold(
 
     var isSidebarExpanded by remember { mutableStateOf(false) }
     var sidebarCollapsePending by remember { mutableStateOf(false) }
+    val contentRestoreRequester = remember { FocusRequester() }
+    var restoreContentOnCollapse by remember { mutableStateOf(false) }
     var pendingContentFocusTransfer by remember { mutableStateOf(false) }
     var pendingSidebarFocusRequest by remember { mutableStateOf(false) }
     var sidebarHasFocus by remember { mutableStateOf(false) }
@@ -2071,6 +2097,10 @@ private fun ModernSidebarScaffold(
         delay(95L)
         isSidebarExpanded = false
         sidebarCollapsePending = false
+        if (restoreContentOnCollapse) {
+            restoreContentOnCollapse = false
+            runCatching { contentRestoreRequester.requestFocus() }
+        }
     }
 
     // Auto-collapse the expanded sidebar after a short period of inactivity.
@@ -2259,11 +2289,18 @@ private fun ModernSidebarScaffold(
                 LocalSidebarExpanded provides isSidebarExpanded,
                 LocalContentFocusRequester provides contentFocusRequester
             ) {
-                NuvioNavHost(
-                    navController = navController,
-                    startDestination = startDestination,
-                    hideBuiltInHeaders = hideBuiltInHeaders
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .focusRequester(contentRestoreRequester)
+                        .focusRestorer()
+                ) {
+                    NuvioNavHost(
+                        navController = navController,
+                        startDestination = startDestination,
+                        hideBuiltInHeaders = hideBuiltInHeaders
+                    )
+                }
             }
         }
 
@@ -2328,6 +2365,7 @@ private fun ModernSidebarScaffold(
                                 val collapseKey = if (isRtl) Key.DirectionLeft else Key.DirectionRight
                                 if (keyEvent.key == collapseKey) {
                                     pendingContentFocusTransfer = false
+                                    restoreContentOnCollapse = true
                                     sidebarCollapsePending = true
                                     true
                                 } else {

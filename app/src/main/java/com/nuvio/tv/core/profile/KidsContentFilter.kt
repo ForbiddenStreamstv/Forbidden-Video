@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -69,30 +70,110 @@ class KidsContentFilter @Inject constructor(
     }
 
     private suspend fun ratingFor(item: MetaPreview): String? =
-        item.ageRating?.takeIf { rank(it) != UNKNOWN } ?: lookup(item.imdbId ?: item.id)
+        item.ageRating?.takeIf { rank(it) != UNKNOWN } ?: lookup(item.imdbId ?: item.id, item.apiType)
 
-    private suspend fun lookup(rawId: String): String? {
-        val id = rawId.substringBefore(':').takeIf { it.startsWith("tt") } ?: return null
-        memory[id]?.let { return it.ifBlank { null } }
-        val saved = disk.getString(id, null)
-        if (saved != null && System.currentTimeMillis() - disk.getLong("$id#t", 0) < 30L * 24 * 3600 * 1000) {
-            memory[id] = saved; return saved.ifBlank { null }
+    private val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * Adds the age rating (G, PG-13, TV-14 …) to items that don't have one, so cards and
+     * title pages can show it. Uses ratings already saved on the TV right away and looks up
+     * the rest in the background, so rows never wait on it.
+     */
+    fun attachRatings(items: List<MetaPreview>): List<MetaPreview> {
+        if (!hasRatingSource) return items
+        val missing = ArrayList<MetaPreview>()
+        val out = items.map { item ->
+            if (!item.ageRating.isNullOrBlank()) return@map item
+            val cached = cachedRating(item.imdbId ?: item.id)
+            if (cached == null) { missing += item; item } else item.copy(ageRating = cached.ifBlank { null })
         }
-        val key = BuildConfig.OMDB_API_KEY
-        if (key.isBlank()) return null
+        if (missing.isNotEmpty()) {
+            background.launch { missing.forEach { runCatching { lookup(it.imdbId ?: it.id, it.apiType) } } }
+        }
+        return out
+    }
+
+    /** Rating saved on the TV: null = never looked up, "" = looked up, none found. */
+    private fun cachedRating(rawId: String): String? {
+        val id = cacheKey(rawId) ?: return null
+        memory[id]?.let { return it }
+        val saved = disk.getString(id, null) ?: return null
+        if (System.currentTimeMillis() - disk.getLong("$id#t", 0) > 30L * 24 * 3600 * 1000) return null
+        memory[id] = saved
+        return saved
+    }
+
+    private val hasRatingSource: Boolean
+        get() = BuildConfig.TMDB_API_KEY.isNotBlank() || BuildConfig.OMDB_API_KEY.isNotBlank()
+
+    private fun cacheKey(rawId: String): String? {
+        val raw = rawId.trim()
+        return when {
+            raw.startsWith("tt") -> raw.substringBefore(':')
+            raw.startsWith("tmdb:") -> raw.substringBefore(':', raw) + ":" + raw.removePrefix("tmdb:").substringBefore(':')
+            else -> null
+        }
+    }
+
+    private suspend fun lookup(rawId: String, type: String? = null): String? {
+        val id = cacheKey(rawId) ?: return null
+        cachedRating(rawId)?.let { return it.ifBlank { null } }
+        if (!hasRatingSource) return null
         val rated = limit.withPermit {
             withContext(Dispatchers.IO) {
                 runCatching {
-                    http.newCall(Request.Builder().url("https://www.omdbapi.com/?i=$id&apikey=$key").build()).execute().use { r ->
-                        val o = JSONObject(r.body?.string().orEmpty())
-                        if (o.optString("Response") == "True") o.optString("Rated").takeUnless { it == "N/A" }.orEmpty() else null
-                    }
+                    if (BuildConfig.TMDB_API_KEY.isNotBlank()) tmdbRating(id, type) else omdbRating(id)
                 }.getOrNull()
             }
         } ?: return null
         memory[id] = rated
         disk.edit().putString(id, rated).putLong("$id#t", System.currentTimeMillis()).apply()
         return rated.ifBlank { null }
+    }
+
+    private fun getJson(url: String): JSONObject? =
+        http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            if (!r.isSuccessful) null else JSONObject(r.body?.string().orEmpty())
+        }
+
+    /** US rating from IMDb data via OMDb. "" when OMDb has none. */
+    private fun omdbRating(imdbId: String): String? {
+        if (!imdbId.startsWith("tt")) return ""
+        val o = getJson("https://www.omdbapi.com/?i=$imdbId&apikey=${BuildConfig.OMDB_API_KEY}") ?: return null
+        return if (o.optString("Response") == "True") o.optString("Rated").takeUnless { it == "N/A" }.orEmpty() else ""
+    }
+
+    /** US certification from TMDB. "" when TMDB has none. */
+    private fun tmdbRating(id: String, type: String?): String? {
+        val key = BuildConfig.TMDB_API_KEY
+        val base = "https://api.themoviedb.org/3"
+        var isTv = type.equals("series", true) || type.equals("tv", true)
+        val tmdbId: Int = if (id.startsWith("tmdb:")) {
+            id.removePrefix("tmdb:").toIntOrNull() ?: return ""
+        } else {
+            val found = getJson("$base/find/$id?api_key=$key&external_source=imdb_id") ?: return null
+            val movie = found.optJSONArray("movie_results")?.optJSONObject(0)
+            val tv = found.optJSONArray("tv_results")?.optJSONObject(0)
+            when {
+                movie != null && !isTv -> movie.optInt("id")
+                tv != null -> { isTv = true; tv.optInt("id") }
+                movie != null -> { isTv = false; movie.optInt("id") }
+                else -> return ""
+            }
+        }
+        return if (isTv) {
+            val list = getJson("$base/tv/$tmdbId/content_ratings?api_key=$key")?.optJSONArray("results") ?: return null
+            (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+                .firstOrNull { it.optString("iso_3166_1") == "US" }
+                ?.optString("rating").orEmpty()
+        } else {
+            val list = getJson("$base/movie/$tmdbId/release_dates?api_key=$key")?.optJSONArray("results") ?: return null
+            val us = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+                .firstOrNull { it.optString("iso_3166_1") == "US" }
+                ?.optJSONArray("release_dates") ?: return ""
+            (0 until us.length()).mapNotNull { us.optJSONObject(it)?.optString("certification") }
+                .firstOrNull { it.isNotBlank() }.orEmpty()
+        }
     }
 
     companion object {
@@ -141,6 +222,6 @@ class KidsContentFilter @Inject constructor(
         }
 
         /** Ages offered in the profile menu. Null = adult profile. */
-        val AgeChoices: List<Int?> = listOf(null, 4, 6, 8, 10, 12, 14, 16)
+        val AgeChoices: List<Int?> = listOf<Int?>(null) + (3..17).toList()
     }
 }

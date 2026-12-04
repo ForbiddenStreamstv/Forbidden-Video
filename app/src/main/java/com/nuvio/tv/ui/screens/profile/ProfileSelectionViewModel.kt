@@ -169,6 +169,21 @@ class ProfileSelectionViewModel @Inject constructor(
         isSelectingProfile = true
         viewModelScope.launch {
             try {
+                // Forbidden Video: kids profiles always get the main profile's current settings,
+                // addons and debrid sign-ins (they can't open Settings themselves).
+                val target = profileManager.profiles.value.firstOrNull { it.id == id }
+                if (target != null && target.isKids) {
+                    if (!target.usesPrimaryAddons || !target.usesPrimaryPlugins) {
+                        profileManager.updateProfile(target.copy(usesPrimaryAddons = true, usesPrimaryPlugins = true))
+                    }
+                    runCatching {
+                        profileSettingsSyncService.copyProfileSetup(
+                            sourceProfileId = 1,
+                            targetProfileId = id,
+                            copyProviderCredentials = true
+                        )
+                    }
+                }
                 profileManager.setActiveProfile(id)
                 onComplete()
             } catch (error: CancellationException) {
@@ -195,9 +210,12 @@ class ProfileSelectionViewModel @Inject constructor(
         viewModelScope.launch {
             _isCreating.value = true
             val result = try {
+                // Forbidden Video: every new profile uses the main profile's addons and plugins.
                 val profile = profileManager.createProfile(
                     name = name,
                     avatarColorHex = avatarColorHex,
+                    usesPrimaryAddons = true,
+                    usesPrimaryPlugins = true,
                     avatarId = avatarId
                 )?.let { created ->
                     if (kidsAge != null) {

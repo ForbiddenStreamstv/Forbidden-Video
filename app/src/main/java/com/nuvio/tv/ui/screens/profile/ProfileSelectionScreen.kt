@@ -1491,8 +1491,9 @@ internal fun CreateProfileOverlay(
     var selectedColorHex by remember { mutableStateOf("#1E88E5") }
     var selectedAvatarId by remember { mutableStateOf<String?>(null) }
     var focusedAvatarName by remember { mutableStateOf<String?>(null) }
-    var selectedCopySourceId by remember { mutableStateOf<Int?>(null) }
-    var copyProviderCredentials by remember { mutableStateOf(false) }
+    // Forbidden Video: new profiles start with the main profile's settings and debrid sign-ins.
+    var selectedCopySourceId by remember { mutableStateOf(profiles.firstOrNull { it.isPrimary }?.id) }
+    var copyProviderCredentials by remember { mutableStateOf(true) }
     var showSettingsSourceDialog by remember { mutableStateOf(false) }
     val selectedAvatar = remember(avatarCatalog, selectedAvatarId) {
         avatarCatalog.find { it.id == selectedAvatarId }

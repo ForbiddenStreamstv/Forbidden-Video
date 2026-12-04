@@ -148,15 +148,6 @@ fun AboutSettingsContent(
                                 )
                             )
 
-                            Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
-
-                            // GPL-3.0 "Appropriate Legal Notices" — must stay visible.
-                            Text(
-                                text = "Free software under GPL-3.0 · Based on Nuvio TV",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = NuvioTheme.colors.TextTertiary,
-                                textAlign = TextAlign.Center
-                            )
                         }
                     }
                 }
