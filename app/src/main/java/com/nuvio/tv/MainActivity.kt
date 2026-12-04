@@ -1643,114 +1643,79 @@ private fun LegacySidebarScaffold(
                         label = "legacySidebarItemWidth"
                     )
 
-                    if (isExpanded) {
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .fillMaxWidth()
-                        ) {
-                            Spacer(modifier = Modifier.height(30.dp))
-                            BrandWordmark(
-                                contentDescription = stringResource(R.string.app_name),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(42.dp)
-                            )
-                        }
-                    }
-
+                    // Forbidden Video: one column — logo, compact tabs, profile at the bottom (never overlapping).
                     Column(
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .offset(y = 28.dp)
-                            .fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxSize(),
                         horizontalAlignment = Alignment.Start
                     ) {
-                        drawerItems.forEach { item ->
-                            key(item.route) {
-                                LegacySidebarButton(
-                                    label = item.label,
-                                    iconRes = item.iconRes,
-                                    icon = item.icon,
-                                    selected = selectedDrawerRoute == item.route,
-                                    expanded = isExpanded,
-                                    onClick = {
-                                        keyboardController?.hide()
-                                        onNavigate(item.route)
-                                        navigateToDrawerRoute(
-                                            navController = navController,
-                                            currentRoute = currentRoute,
-                                            targetRoute = item.route
-                                        )
-                                        drawerState.setValue(DrawerValue.Closed)
-                                        pendingContentFocusTransfer = currentRoute == item.route
-                                    },
-                                    modifier = Modifier.focusRequester(
-                                        drawerItemFocusRequesters.getValue(item.route)
-                                    )
-                                        .width(itemWidth)
-                                        .offset(x = NuvioTheme.spacing.md)
-                                )
-                        }
-                    }
-
-                }
-
-                    // Forbidden Video: profile pinned to the bottom of the dock; select it to switch profiles.
-                    if (showProfileSelector && activeProfileName.isNotEmpty()) {
-                        Column(
+                        Box(
                             modifier = Modifier
-                                .align(Alignment.BottomStart)
                                 .fillMaxWidth()
-                                .padding(bottom = NuvioTheme.spacing.lg)
+                                .height(56.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                                var isProfileFocused by remember { mutableStateOf(false) }
-                                val profileItemShape = NuvioTheme.shapes.navItem
-                                val profileLeadingInset = NuvioTheme.spacing.lg + NuvioTheme.spacing.xxs
-                                val profileAvatarSize = NuvioTheme.sizes.sidebar.leadingVisual
-                                val profileLabelStart = 60.dp
-                                val profileGapAfterAvatar =
-                                    (profileLabelStart - profileLeadingInset - profileAvatarSize).coerceAtLeast(NuvioTheme.spacing.none)
-                                val profileBgColor = if (isProfileFocused) NuvioTheme.colors.FocusBackground else Color.Transparent
-                                Box(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Row(
-                                        modifier = Modifier
+                            if (isExpanded) {
+                                BrandWordmark(
+                                    contentDescription = stringResource(R.string.app_name),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(34.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.weight(1f))
+
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalAlignment = Alignment.Start
+                        ) {
+                            drawerItems.forEach { item ->
+                                key(item.route) {
+                                    LegacySidebarButton(
+                                        label = item.label,
+                                        iconRes = item.iconRes,
+                                        icon = item.icon,
+                                        selected = selectedDrawerRoute == item.route,
+                                        expanded = isExpanded,
+                                        onClick = {
+                                            keyboardController?.hide()
+                                            onNavigate(item.route)
+                                            navigateToDrawerRoute(
+                                                navController = navController,
+                                                currentRoute = currentRoute,
+                                                targetRoute = item.route
+                                            )
+                                            drawerState.setValue(DrawerValue.Closed)
+                                            pendingContentFocusTransfer = currentRoute == item.route
+                                        },
+                                        modifier = Modifier.focusRequester(
+                                            drawerItemFocusRequesters.getValue(item.route)
+                                        )
                                             .width(itemWidth)
-                                            .height(sidebarTokens.itemHeight)
-                                            .background(color = profileBgColor, shape = profileItemShape)
-                                            .onFocusChanged { isProfileFocused = it.isFocused }
-                                            .clickable {
-                                                onSwitchProfile()
-                                                drawerState.setValue(DrawerValue.Closed)
-                                            }
-                                            .semantics { role = Role.Button },
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Spacer(modifier = Modifier.width(profileLeadingInset))
-                                        ProfileAvatarCircle(
-                                            name = activeProfileName,
-                                            colorHex = activeProfileColorHex,
-                                            size = profileAvatarSize,
-                                            avatarImageUrl = activeProfileAvatarImageUrl,
-                                            imageCrossfade = false
-                                        )
-                                        if (isExpanded) {
-                                        Spacer(modifier = Modifier.width(profileGapAfterAvatar))
-                                        Text(
-                                            text = activeProfileName,
-                                            color = if (isProfileFocused) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            textAlign = TextAlign.Start,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        }
-                                    }
+                                            .offset(x = NuvioTheme.spacing.md)
+                                    )
                                 }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.weight(1f))
+
+                        if (showProfileSelector && activeProfileName.isNotEmpty()) {
+                            LegacySidebarProfileButton(
+                                name = activeProfileName,
+                                colorHex = activeProfileColorHex,
+                                avatarImageUrl = activeProfileAvatarImageUrl,
+                                expanded = isExpanded,
+                                onClick = {
+                                    drawerState.setValue(DrawerValue.Closed)
+                                    onSwitchProfile()
+                                },
+                                modifier = Modifier
+                                    .width(itemWidth)
+                                    .offset(x = NuvioTheme.spacing.md)
+                            )
                         }
                     }
             }
@@ -1833,6 +1798,73 @@ private fun LegacySidebarScaffold(
 }
 
 @Composable
+private fun LegacySidebarProfileButton(
+    name: String,
+    colorHex: String,
+    avatarImageUrl: String?,
+    expanded: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    val itemShape = NuvioTheme.shapes.navItem
+    val backgroundColor by animateColorAsState(
+        targetValue = if (isFocused) NuvioTheme.colors.FocusBackground else Color.Transparent,
+        label = "legacySidebarProfileBackground"
+    )
+    Card(
+        onClick = onClick,
+        modifier = modifier
+            .height(LegacySidebarItemHeight)
+            .focusProperties { canFocus = expanded }
+            .onFocusChanged { isFocused = it.hasFocus },
+        colors = CardDefaults.colors(
+            containerColor = backgroundColor,
+            focusedContainerColor = backgroundColor,
+        ),
+        border = CardDefaults.border(
+            border = androidx.tv.material3.Border.None,
+            focusedBorder = androidx.tv.material3.Border(
+                border = androidx.compose.foundation.BorderStroke(NuvioStrokes.tokens.thin, NuvioTheme.colors.Secondary),
+                shape = itemShape
+            )
+        ),
+        shape = CardDefaults.shape(shape = itemShape),
+        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 7.dp)
+                .semantics { contentDescription = "Switch profile: $name" },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ProfileAvatarCircle(
+                name = name,
+                colorHex = colorHex,
+                size = 30.dp,
+                avatarImageUrl = avatarImageUrl,
+                imageCrossfade = false
+            )
+            if (expanded) {
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = name,
+                    color = if (isFocused) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp
+                )
+            }
+        }
+    }
+}
+
+/** Forbidden Video: compact dock tabs so every tab and the profile fit on screen. */
+private val LegacySidebarItemHeight = 42.dp
+
+@Composable
 private fun LegacySidebarButton(
     label: String,
     iconRes: Int?,
@@ -1876,7 +1908,7 @@ private fun LegacySidebarButton(
         null
     }
     val itemScale by animateFloatAsState(
-        targetValue = if (isFocused && expanded) 1.1f else 1f,
+        targetValue = if (isFocused && expanded) 1.05f else 1f,
         animationSpec = tween(durationMillis = NuvioMotion.tokens.durations.fast, easing = NuvioMotion.tokens.easings.standard),
         label = "legacySidebarItemScale"
     )
@@ -1884,7 +1916,7 @@ private fun LegacySidebarButton(
     Card(
         onClick = onClick,
         modifier = modifier
-            .height(NuvioComponents.tokens.sidebar.itemHeight)
+            .height(LegacySidebarItemHeight)
             .graphicsLayer {
                 scaleX = itemScale
                 scaleY = itemScale
