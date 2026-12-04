@@ -95,6 +95,35 @@ class AddonPreferences @Inject constructor(
         }
     }
 
+    /**
+     * Forbidden Video: makes the main profile's addon list exactly [urls] (in that order), whichever
+     * profile is active. Every other profile uses the main profile's addons, so this is what they see too.
+     * Returns true if anything changed.
+     */
+    suspend fun replaceMainProfileAddons(urls: List<String>): Boolean {
+        val wanted = urls.map { canonicalizeUrl(it) }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+        var changed = false
+        store(1).edit { preferences ->
+            val current = getCurrentList(preferences)
+            val states = getCurrentEnabledStates(preferences)
+            val newStates = wanted.associateWith { url ->
+                states.entries.firstOrNull { it.key.equals(url, ignoreCase = true) }?.value ?: true
+            }
+            if (current != wanted || preferences[orderedUrlsKey] == null) {
+                preferences[orderedUrlsKey] = gson.toJson(wanted)
+                preferences.remove(legacyUrlsKey)
+                changed = true
+            }
+            if (newStates != states) {
+                preferences[addonEnabledStatesKey] = gson.toJson(newStates)
+                changed = true
+            }
+        }
+        return changed
+    }
+
     suspend fun addAddon(url: String): Boolean {
            val active = profileManager.activeProfile
            if (active != null && !active.isPrimary && active.usesPrimaryAddons) return false

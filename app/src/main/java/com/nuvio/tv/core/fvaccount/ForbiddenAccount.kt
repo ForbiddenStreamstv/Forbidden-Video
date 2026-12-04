@@ -29,6 +29,7 @@ import javax.inject.Singleton
 class ForbiddenAccount @Inject constructor(
     @ApplicationContext context: Context,
     private val addonRepository: AddonRepository,
+    private val addonPreferences: com.nuvio.tv.data.local.AddonPreferences,
 ) {
     data class State(
         val username: String? = null,
@@ -146,15 +147,9 @@ class ForbiddenAccount @Inject constructor(
             return "Uploaded ${installed.size} addons from this TV to your account."
         }
 
-        val wanted = remoteUrls.map(::key).toSet()
-        installed.filter { key(it.baseUrl) !in wanted }.forEach { addonRepository.removeAddon(it.baseUrl) }
-        val have = installed.map { key(it.baseUrl) }.toSet()
-        remoteUrls.filter { key(it) !in have }.forEach { addonRepository.addAddon(it) }
-
-        val nowInstalled = addonRepository.getInstalledAddons().first()
-        val byKey = nowInstalled.associateBy { key(it.baseUrl) }
-        val order = remoteUrls.mapNotNull { byKey[key(it)]?.baseUrl }
-        if (order.isNotEmpty()) addonRepository.setAddonOrder(order)
+        // Written to the main profile's list directly: every profile uses it, and the normal
+        // add/remove calls are ignored while a non-main profile is active.
+        addonPreferences.replaceMainProfileAddons(remoteUrls)
         return "Addons synced (${remoteUrls.size})."
     }
 
