@@ -188,6 +188,7 @@ android {
         buildConfigField("String", "GITHUB_REPO", "\"Forbidden-Video\"")
         // Built-in OMDb key (from the build's secrets) for age ratings on kids profiles.
         buildConfigField("String", "OMDB_API_KEY", buildConfigString((project.findProperty("omdbApiKey") as String?).orEmpty()))
+        buildConfigField("String", "ACCOUNT_SITE_URL", buildConfigString((project.findProperty("accountSiteUrl") as String?).orEmpty()))
     }
 
     flavorDimensions += "distribution"

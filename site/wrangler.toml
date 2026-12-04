@@ -1,0 +1,14 @@
+# Forbidden Video account website. Deployed by .github/workflows/deploy-site.yml.
+name = "forbidden-video"
+main = "src/worker.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "forbidden-video"
+database_id = "__D1_DATABASE_ID__"   # filled in by the deploy workflow

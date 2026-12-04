@@ -7,6 +7,10 @@ name: Build APK
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "site/**"
+      - ".github/workflows/deploy-site.yml"
+      - "**.md"
   workflow_dispatch:
 
 permissions:
@@ -63,6 +67,23 @@ jobs:
             echo "INTRODB_API_URL=https://api.introdb.app/"
           } > local.properties
 
+      # The account website's address is baked into the app. Set the repo variable ACCOUNT_SITE_URL
+      # to override; otherwise it is worked out from the Cloudflare account the website deploys to.
+      - name: Find the account website address
+        env:
+          ACCOUNT_SITE_URL: ${{ vars.ACCOUNT_SITE_URL }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          url="$ACCOUNT_SITE_URL"
+          if [ -z "$url" ] && [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            sub=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // empty' || true)
+            [ -n "$sub" ] && url="https://forbidden-video.$sub.workers.dev"
+          fi
+          echo "Account website: ${url:-not set up yet}"
+          echo "ACCOUNT_SITE_URL=$url" >> "$GITHUB_ENV"
+
       - name: Build release APKs
         env:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
@@ -72,7 +93,8 @@ jobs:
           chmod +x gradlew
           ./gradlew :app:assembleFullRelease --stacktrace \
             -PbuildNumber="${{ github.run_number }}" \
-            -PomdbApiKey="${{ secrets.OMDB_API_KEY }}"
+            -PomdbApiKey="${{ secrets.OMDB_API_KEY }}" \
+            -PaccountSiteUrl="$ACCOUNT_SITE_URL"
           mkdir -p out
           cp app/build/outputs/apk/full/release/*.apk out/
           cp out/*universal*.apk out/ForbiddenVideo.apk

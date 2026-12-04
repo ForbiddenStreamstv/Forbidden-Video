@@ -1,0 +1,38 @@
+# Forbidden Video account website
+
+A tiny website where people create a Forbidden Video account (username + password) and manage
+their addons. The TV app signs in with the same username and password (Settings → Account) and
+loads the addon list. It runs free on Cloudflare (Workers + D1).
+
+## One-time setup
+
+1. Make a free Cloudflare account at https://dash.cloudflare.com/sign-up.
+2. In Cloudflare, open **Workers & Pages** once so your free `workers.dev` subdomain is created.
+3. Copy your **Account ID** (right side of the Workers & Pages overview page).
+4. Create an API token: **My Profile → API Tokens → Create Token → "Edit Cloudflare Workers"**
+   template, then also add the permission **Account → D1 → Edit**. Create it and copy it.
+5. In GitHub: repo **Settings → Secrets and variables → Actions → New repository secret**:
+   - `CLOUDFLARE_ACCOUNT_ID` = the account ID
+   - `CLOUDFLARE_API_TOKEN` = the token
+6. Run **Actions → Deploy account website → Run workflow**, then **Actions → Build APK → Run
+   workflow** so the new app build knows the website address.
+
+The site will be at `https://forbidden-video.<your-subdomain>.workers.dev`. To use a different
+address, set a repo **variable** `ACCOUNT_SITE_URL` and rebuild the APK.
+
+## What's stored
+
+- Usernames and passwords (passwords hashed with PBKDF2-SHA256, 100,000 rounds, random salt).
+- Sign-in sessions (only a SHA-256 of each token is stored).
+- Each account's addon links, in order.
+
+## API
+
+| Method | Path | Body | Notes |
+| --- | --- | --- | --- |
+| POST | `/api/register` | `{username, password}` | returns `{token, username}` |
+| POST | `/api/login` | `{username, password}` | returns `{token, username}`; locks for 15 min after 8 wrong tries |
+| POST | `/api/logout` | – | Bearer token |
+| GET | `/api/addons` | – | Bearer token; returns `{addons:[{url,name}]}` |
+| PUT | `/api/addons` | `{addons:[{url,name}]}` | Bearer token; replaces the list |
+| POST | `/api/password` | `{current, next}` | Bearer token; signs out other devices |

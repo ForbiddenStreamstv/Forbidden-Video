@@ -10,3 +10,9 @@ Forbidden Video is a modified version of [Nuvio TV](https://github.com/NuvioMedi
 - Avatars: bundled original artwork (`assets/avatars`) replaces the server avatar catalog.
 - In-app updater points at this repository's releases.
 - Build: GitHub Actions workflow `build-apk.yml` replaces upstream workflows.
+- Settings: always Essential mode; Appearance, Advanced, Debug and Integrations hidden (a single Debrid page remains); About shows only the logo, tagline, version, Check for updates and the GPL notice.
+- Theme is fixed to the green palette (`resolveAppTheme`, `getColorPalette`).
+- Updates: checked on every launch; a newer build is downloaded and the installer opened automatically.
+- Profiles: kids age option in the create/edit profile forms; kids profiles look like regular profiles. Unrated titles pass the kids filter only for family/kids genres.
+- Left dock: Movies and TV Shows entries open Discover preset to that type (type dropdown removed); the profile sits at the bottom of the dock.
+- Accounts: username/password sign-in (`core/fvaccount/ForbiddenAccount`, Settings → Account) against the Forbidden Video website in `/site` (Cloudflare Worker + D1), which stores each account's addon list. Replaces the Nuvio account panel.

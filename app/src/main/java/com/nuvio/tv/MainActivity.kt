@@ -337,6 +337,9 @@ open class MainActivity : ComponentActivity() {
     lateinit var deepLinkHandler: DeepLinkHandler
 
     @Inject
+    lateinit var forbiddenAccount: com.nuvio.tv.core.fvaccount.ForbiddenAccount
+
+    @Inject
     lateinit var trackingAddonConsentController: TrackingAddonConsentController
 
     @Inject
@@ -1396,6 +1399,8 @@ open class MainActivity : ComponentActivity() {
             deviceSessionRegistration.requestForegroundRegistration()
             startupSyncService.requestForegroundSync()
         }
+        // Forbidden Video: pull the addon list from the account website whenever the app comes forward.
+        lifecycleScope.launch { runCatching { forbiddenAccount.syncIfSignedIn() } }
         lifecycleScope.launch {
             val refreshIntent = if (isFirstResumeAfterCreate) {
                 isFirstResumeAfterCreate = false
