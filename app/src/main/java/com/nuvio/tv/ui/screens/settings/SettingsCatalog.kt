@@ -34,8 +34,10 @@ internal fun visibleSettingsCategories(
         SettingsCategory.ACCOUNT,
         SettingsCategory.PROFILES -> isPrimaryProfile
         SettingsCategory.WATCH_PARTY -> isWatchPartyAvailable
-        SettingsCategory.DEBUG -> isDebugBuild && !isEssentialMode
-        SettingsCategory.EXPERIENCE -> false
+        SettingsCategory.EXPERIENCE,
+        SettingsCategory.APPEARANCE,
+        SettingsCategory.ADVANCED,
+        SettingsCategory.DEBUG -> false
         else -> true
     }
 }

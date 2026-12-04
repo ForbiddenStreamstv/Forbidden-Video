@@ -108,6 +108,8 @@ object ThemeColors {
         theme: AppTheme,
         customColors: CustomThemeColors = CustomThemeColors.Default
     ): ThemeColorPalette {
+        // Forbidden Video: always the slime green palette.
+        if (theme != AppTheme.EMERALD) return Emerald
         return when (theme) {
             AppTheme.CUSTOM -> customColors.toColorPalette()
             AppTheme.GOLD -> SupporterThemeColors.Gold

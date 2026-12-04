@@ -126,9 +126,9 @@ fun AboutSettingsContent(
                             )
 
                             Text(
-                                text = stringResource(R.string.about_made_with_love),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = NuvioTheme.colors.TextSecondary,
+                                text = "Plug in the revolution",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = NuvioTheme.colors.Secondary,
                                 textAlign = TextAlign.Center
                             )
 
@@ -141,45 +141,21 @@ fun AboutSettingsContent(
 
                             Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxs))
 
-                            if (AppFeaturePolicy.inAppUpdatesEnabled) {
-                                UpdateChannelSettings(initialFocusRequester, modifier = firstRowModifier)
-                            }
-
-                            SettingsActionRow(
-                                title = stringResource(R.string.about_privacy_policy),
-                                subtitle = stringResource(R.string.about_privacy_policy_subtitle),
-                                trailingIcon = Icons.AutoMirrored.Filled.OpenInNew,
-                                modifier = if (!AppFeaturePolicy.inAppUpdatesEnabled) {
-                                    firstRowModifier.then(
-                                        if (initialFocusRequester != null) Modifier.focusRequester(initialFocusRequester)
-                                        else Modifier
-                                    )
-                                } else {
-                                    Modifier
-                                },
-                                onClick = {
-                                    val intent = Intent(
-                                        Intent.ACTION_VIEW,
-                                        Uri.parse("https://nuvio.tv/privacy-policy")
-                                    )
-                                    context.startActivity(intent)
-                                }
+                            CheckForUpdatesRow(
+                                modifier = firstRowModifier.then(
+                                    if (initialFocusRequester != null) Modifier.focusRequester(initialFocusRequester)
+                                    else Modifier
+                                )
                             )
 
-                            if (AppFeaturePolicy.supportNuvioEnabled) {
-                                SettingsActionRow(
-                                    title = stringResource(R.string.support_nuvio_name),
-                                    subtitle = stringResource(R.string.about_supporters_contributors_subtitle),
-                                    trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    onClick = onNavigateToSupportersContributors
-                                )
-                            }
+                            Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
 
-                            SettingsActionRow(
-                                title = stringResource(R.string.about_licenses_attributions),
-                                subtitle = stringResource(R.string.about_licenses_attributions_subtitle),
-                                trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                onClick = onNavigateToLicensesAttributions
+                            // GPL-3.0 "Appropriate Legal Notices" — must stay visible.
+                            Text(
+                                text = "Free software under GPL-3.0 · Based on Nuvio TV",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NuvioTheme.colors.TextTertiary,
+                                textAlign = TextAlign.Center
                             )
                         }
                     }

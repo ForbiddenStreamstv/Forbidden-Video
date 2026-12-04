@@ -20,23 +20,12 @@ fun availableAppThemes(entitlements: CosmeticEntitlements): List<AppTheme> {
     return unlockedSupporterThemes + AppTheme.CUSTOM + standardThemes
 }
 
+// Forbidden Video: one fixed look — the slime green theme.
+@Suppress("UNUSED_PARAMETER")
 fun resolveAppTheme(
     selectedTheme: AppTheme?,
     entitlements: CosmeticEntitlements
-): AppTheme {
-    if (selectedTheme == null) {
-        return supporterThemes
-            .filterValues(entitlements::includes)
-            .keys
-            .firstOrNull()
-            ?: AppTheme.WHITE
-    }
-    return if (selectedTheme in availableAppThemes(entitlements)) {
-        selectedTheme
-    } else {
-        AppTheme.WHITE
-    }
-}
+): AppTheme = AppTheme.EMERALD
 
 fun resolveCustomThemeColors(colors: CustomThemeColors, memberTier: MemberTier?): CustomThemeColors =
     if (memberTier == null) CustomThemeColors.solid(colors.second) else colors

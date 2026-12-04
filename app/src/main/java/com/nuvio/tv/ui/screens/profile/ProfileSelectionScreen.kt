@@ -564,13 +564,14 @@ fun ProfileSelectionScreen(
                 avatarCatalog = avatarCatalog,
                 isCreating = isCreating,
                 onDismiss = { if (!isCreating) showCreateProfile = false },
-                onCreateProfile = { name, colorHex, avatarId, copyFromProfileId, copyProviderCredentials ->
+                onCreateProfile = { name, colorHex, avatarId, copyFromProfileId, copyProviderCredentials, kidsAge ->
                     viewModel.createProfile(
                         name = name,
                         avatarColorHex = colorHex,
                         avatarId = avatarId,
                         copyFromProfileId = copyFromProfileId,
-                        copyProviderCredentials = copyProviderCredentials
+                        copyProviderCredentials = copyProviderCredentials,
+                        kidsAge = kidsAge
                     ) { result ->
                         when (result) {
                             is CreateProfileResult.Created -> {
@@ -609,6 +610,10 @@ fun ProfileSelectionScreen(
                 onSaveProfile = { updated ->
                     viewModel.updateProfile(updated)
                     profileToEdit = null
+                },
+                requiresParentPin = profilePinEnabled[1] == true,
+                onVerifyParentPin = { pin, done ->
+                    viewModel.verifyProfilePin(1, pin) { result -> done(result.getOrNull()?.unlocked == true) }
                 }
             )
         }
@@ -651,7 +656,8 @@ fun ProfileSelectionScreen(
 
         kidsAgeFor?.let { target ->
             com.nuvio.tv.ui.screens.profile.KidsAgeDialog(
-                profile = target,
+                profileName = target.name,
+                currentAge = target.kidsAge,
                 requiresParentPin = profilePinEnabled[1] == true,
                 onVerifyParentPin = { pin, done ->
                     viewModel.verifyProfilePin(1, pin) { result -> done(result.getOrNull()?.unlocked == true) }
@@ -1319,14 +1325,6 @@ private fun ProfileCard(
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 0.8.sp
                 )
-            } else if (profile.isKids) {
-                Text(
-                    text = "KIDS · AGE ${profile.kidsAge}",
-                    color = Color(0xFF9BE05A),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.8.sp
-                )
             }
         }
     }
@@ -1482,12 +1480,14 @@ internal fun CreateProfileOverlay(
         colorHex: String,
         avatarId: String?,
         copyFromProfileId: Int?,
-        copyProviderCredentials: Boolean
+        copyProviderCredentials: Boolean,
+        kidsAge: Int?
     ) -> Unit
 ) {
     BackHandler(onBack = onDismiss)
 
     var profileName by remember { mutableStateOf("") }
+    var kidsAge by remember { mutableStateOf<Int?>(null) }
     var selectedColorHex by remember { mutableStateOf("#1E88E5") }
     var selectedAvatarId by remember { mutableStateOf<String?>(null) }
     var focusedAvatarName by remember { mutableStateOf<String?>(null) }
@@ -1570,7 +1570,8 @@ internal fun CreateProfileOverlay(
                                 selectedColorHex,
                                 selectedAvatarId,
                                 selectedCopySourceId,
-                                copyProviderCredentials
+                                copyProviderCredentials,
+                                kidsAge
                             )
                         }
                     )
@@ -1647,6 +1648,18 @@ internal fun CreateProfileOverlay(
                             },
                         enabled = !isCreating,
                         onClick = { showSettingsSourceDialog = true }
+                    )
+
+                    KidsAgeButton(
+                        profileName = profileName,
+                        kidsAge = kidsAge,
+                        enabled = !isCreating,
+                        onChange = { kidsAge = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusProperties {
+                                if (avatarCatalog.isNotEmpty()) end = avatarFocusRequester
+                            }
                     )
 
                 }
@@ -1823,11 +1836,14 @@ internal fun EditProfileOverlay(
     isSaving: Boolean,
     avatarUrlResolver: (String?) -> String?,
     onDismiss: () -> Unit,
-    onSaveProfile: (UserProfile) -> Unit
+    onSaveProfile: (UserProfile) -> Unit,
+    requiresParentPin: Boolean = false,
+    onVerifyParentPin: (pin: String, done: (Boolean) -> Unit) -> Unit = { _, done -> done(true) }
 ) {
     BackHandler(onBack = onDismiss)
 
     var profileName by remember { mutableStateOf(profile.name) }
+    var kidsAge by remember(profile.id) { mutableStateOf(profile.kidsAge) }
     var selectedColorHex by remember { mutableStateOf(profile.avatarColorHex) }
     var selectedAvatarId by remember(profile.id, profile.avatarId) {
         mutableStateOf(profile.avatarId)
@@ -1933,7 +1949,8 @@ internal fun EditProfileOverlay(
                                 avatarId = selectedAvatarId,
                                 avatarUrl = if (hasChangedAvatarSelection) null else profile.avatarUrl,
                                 profileBackgroundId = selectedBackgroundId,
-                                profileBackgroundUrl = selectedBackgroundUrl
+                                profileBackgroundUrl = selectedBackgroundUrl,
+                                kidsAge = if (profile.isPrimary) null else kidsAge
                             )
                         )
                     }
@@ -1984,6 +2001,24 @@ internal fun EditProfileOverlay(
                         },
                         onFocused = { leftPanelFocusRequester = nameFocusRequester }
                     )
+
+                    if (!profile.isPrimary) {
+                        KidsAgeButton(
+                            profileName = profileName,
+                            kidsAge = kidsAge,
+                            enabled = !isSaving,
+                            onChange = { kidsAge = it },
+                            requiresParentPin = requiresParentPin,
+                            onVerifyParentPin = onVerifyParentPin,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusProperties {
+                                    if (selectedEditorTab == ProfileEditorTab.Avatar && avatarCatalog.isNotEmpty()) {
+                                        end = avatarFocusRequester
+                                    }
+                                }
+                        )
+                    }
 
                     OverlayButton(
                         text = stringResource(R.string.profile_cancel),
@@ -2768,6 +2803,43 @@ private fun OverlayButton(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
+        )
+    }
+}
+
+/**
+ * Forbidden Video: kids age option shown in the create and edit profile forms.
+ * A kids profile otherwise looks and works like any other profile; the age only limits which titles appear.
+ */
+@Composable
+private fun KidsAgeButton(
+    profileName: String,
+    kidsAge: Int?,
+    onChange: (Int?) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    requiresParentPin: Boolean = false,
+    onVerifyParentPin: (pin: String, done: (Boolean) -> Unit) -> Unit = { _, done -> done(true) }
+) {
+    var showDialog by remember { mutableStateOf(false) }
+    OverlayButton(
+        text = if (kidsAge == null) "Kids profile: Off" else "Kids profile: age $kidsAge",
+        isPrimary = false,
+        enabled = enabled,
+        modifier = modifier,
+        onClick = { showDialog = true }
+    )
+    if (showDialog) {
+        KidsAgeDialog(
+            profileName = profileName.ifBlank { "New profile" },
+            currentAge = kidsAge,
+            requiresParentPin = requiresParentPin,
+            onVerifyParentPin = onVerifyParentPin,
+            onSave = { age ->
+                onChange(age)
+                showDialog = false
+            },
+            onDismiss = { showDialog = false }
         )
     }
 }

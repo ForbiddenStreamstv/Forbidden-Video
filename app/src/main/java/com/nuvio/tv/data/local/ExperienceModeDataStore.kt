@@ -33,11 +33,8 @@ class ExperienceModeDataStore @Inject constructor(
             factory.get(pid, FEATURE).data.map { prefs -> extract(prefs) }
         }
 
-    val mode: Flow<ExperienceMode?> = profileFlow { prefs ->
-        prefs[modeKey]?.let { value ->
-            runCatching { ExperienceMode.valueOf(value) }.getOrNull()
-        }
-    }
+    // Forbidden Video: always Essential mode; Advanced is not offered.
+    val mode: Flow<ExperienceMode?> = profileFlow { _ -> ExperienceMode.ESSENTIAL }
 
     val addonSetupSkipped: Flow<Boolean> = profileFlow { prefs ->
         prefs[addonSetupSkippedKey] ?: false
@@ -45,7 +42,7 @@ class ExperienceModeDataStore @Inject constructor(
 
     suspend fun setMode(mode: ExperienceMode) {
         store().edit { prefs ->
-            prefs[modeKey] = mode.name
+            prefs[modeKey] = ExperienceMode.ESSENTIAL.name
         }
     }
 

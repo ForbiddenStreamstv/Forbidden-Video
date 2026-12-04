@@ -122,3 +122,16 @@ internal fun UpdateChannelSettings(
         )
     }
 }
+
+@Composable
+internal fun CheckForUpdatesRow(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val viewModel: UpdateViewModel = hiltViewModel(context as ComponentActivity)
+    SettingsActionRow(
+        title = stringResource(R.string.about_check_updates),
+        subtitle = stringResource(R.string.about_check_updates_subtitle),
+        trailingIcon = Icons.AutoMirrored.Filled.OpenInNew,
+        modifier = modifier,
+        onClick = { viewModel.checkForUpdates(force = true, showNoUpdateFeedback = true) }
+    )
+}

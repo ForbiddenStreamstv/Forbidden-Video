@@ -45,7 +45,8 @@ import com.nuvio.tv.ui.theme.NuvioTheme
  */
 @Composable
 fun KidsAgeDialog(
-    profile: UserProfile,
+    profileName: String,
+    currentAge: Int?,
     requiresParentPin: Boolean,
     onVerifyParentPin: (pin: String, done: (Boolean) -> Unit) -> Unit,
     onSave: (Int?) -> Unit,
@@ -65,7 +66,7 @@ fun KidsAgeDialog(
                 .padding(28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("Kids profile · ${profile.name}", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = NuvioTheme.colors.TextPrimary)
+            Text("Kids profile · $profileName", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = NuvioTheme.colors.TextPrimary)
 
             if (!unlocked) {
                 Text("Enter the main profile's PIN to change this.", color = NuvioTheme.colors.TextSecondary)
@@ -99,13 +100,13 @@ fun KidsAgeDialog(
             } else {
                 Text(
                     "Kids profiles only show movies and series rated for the child's age. " +
-                        "Titles without a known rating are hidden.",
+                        "Unrated titles only show if they are family or kids titles.",
                     color = NuvioTheme.colors.TextSecondary, fontSize = 15.sp,
                 )
                 KidsContentFilter.AgeChoices.chunked(4).forEachIndexed { rowIndex, row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         row.forEachIndexed { i, age ->
-                            val selected = age == profile.kidsAge
+                            val selected = age == currentAge
                             Button(
                                 onClick = { onSave(age) },
                                 modifier = Modifier.width(115.dp).then(if (rowIndex == 0 && i == 0) Modifier.focusRequester(firstFocus) else Modifier),
@@ -120,7 +121,7 @@ fun KidsAgeDialog(
                     }
                 }
                 Text(
-                    profile.kidsAge?.let { "Now: ${KidsContentFilter.describe(it)}" } ?: "Now: adult (no limits)",
+                    currentAge?.let { "Now: ${KidsContentFilter.describe(it)}" } ?: "Now: adult (no limits)",
                     color = NuvioTheme.colors.TextSecondary, fontSize = 13.sp,
                 )
                 if (!requiresParentPin) {

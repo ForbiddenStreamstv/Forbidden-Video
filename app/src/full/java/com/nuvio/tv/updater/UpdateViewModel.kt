@@ -65,8 +65,9 @@ class UpdateViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            val enabled = updatePreferences.updateBannerEnabled.first()
-            val channel = updatePreferences.getOrInitializeUpdateChannel()
+            // Forbidden Video: updates are always on and always from the stable channel.
+            val enabled = true
+            val channel = UpdateChannel.STABLE
             val autoInstallEnabled = updatePreferences.autoInstallEnabled.first()
             val autoInstallNoticeEnabled = updatePreferences.autoInstallNoticeEnabled.first()
             val optimizeDuringInstall = updatePreferences.optimizeDuringInstall.first()
@@ -82,13 +83,14 @@ class UpdateViewModel @Inject constructor(
             downloadStore.clearIfInstalled()
             consumeAutoInstalledUpdate()
             syncBackgroundJobs()
-            if (enabled && !BuildConfig.IS_DEBUG_BUILD) {
-                checkForUpdates(force = false, showNoUpdateFeedback = false)
+            if (!BuildConfig.IS_DEBUG_BUILD) {
+                // Check on every launch and, if a newer build exists, download it and open the installer.
+                checkForUpdates(force = true, showNoUpdateFeedback = false, autoDownload = true)
             }
         }
     }
 
-    fun checkForUpdates(force: Boolean, showNoUpdateFeedback: Boolean) {
+    fun checkForUpdates(force: Boolean, showNoUpdateFeedback: Boolean, autoDownload: Boolean = false) {
         if (!force && !_uiState.value.updateBannerEnabled) return
 
         updateCheckJob?.cancel()
@@ -146,6 +148,9 @@ class UpdateViewModel @Inject constructor(
                                 null
                             }
                         )
+                    }
+                    if (autoDownload && remoteNewer) {
+                        if (downloadedFile != null) installUpdateOrRequestPermission() else downloadUpdate()
                     }
                 }
                 .onFailure { error ->

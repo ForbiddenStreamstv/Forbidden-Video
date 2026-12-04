@@ -30,7 +30,8 @@ import javax.inject.Singleton
  *  17+         | everything            | everything
  *
  * Ratings come from the addon when it sends one, otherwise from IMDb through OMDb (built-in key),
- * cached on the TV for 30 days. Titles whose rating can't be found are hidden (the safe choice).
+ * cached on the TV for 30 days. When no rating can be found, family/kids genres are let through
+ * (never horror, thriller, crime or war); anything else without a rating stays hidden.
  */
 @Singleton
 class KidsContentFilter @Inject constructor(
@@ -48,7 +49,15 @@ class KidsContentFilter @Inject constructor(
         val kid = activeKidsProfile ?: return items
         val maxTier = maxTierForAge(kid.kidsAge ?: return items)
         return coroutineScope {
-            items.map { item -> async { item.takeIf { isAllowed(ratingFor(item), maxTier) } } }.awaitAll().filterNotNull()
+            items.map { item ->
+                async {
+                    val rating = ratingFor(item)
+                    item.takeIf {
+                        if (rank(rating) == UNKNOWN) allowedByGenre(item.genres, maxTier)
+                        else isAllowed(rating, maxTier)
+                    }
+                }
+            }.awaitAll().filterNotNull()
         }
     }
 
@@ -110,6 +119,18 @@ class KidsContentFilter @Inject constructor(
         fun isAllowed(rated: String?, maxTier: Int): Boolean {
             val r = rank(rated)
             return r != UNKNOWN && r <= maxTier
+        }
+
+        private val familyGenres = setOf("family", "kids", "children", "children's")
+        private val blockedGenres = setOf("horror", "thriller", "crime", "war", "mystery", "adult")
+
+        /** Fallback for titles with no rating anywhere. */
+        fun allowedByGenre(genres: List<String>, maxTier: Int): Boolean {
+            val g = genres.map { it.trim().lowercase() }
+            if (g.any { it in blockedGenres }) return false
+            if (g.any { it in familyGenres }) return true
+            // Unrated animation is fine for older kids, not for the youngest.
+            return maxTier >= 1 && g.any { it == "animation" }
         }
 
         fun describe(age: Int): String = when (maxTierForAge(age)) {

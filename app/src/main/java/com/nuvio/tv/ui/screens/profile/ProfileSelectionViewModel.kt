@@ -122,7 +122,7 @@ class ProfileSelectionViewModel @Inject constructor(
                     combine(
                         profileList.map { profile ->
                             themeDataStore.observeThemeForProfile(profile.id)
-                                .map { theme -> profile.id to (theme ?: com.nuvio.tv.domain.model.AppTheme.WHITE) }
+                                .map { theme -> profile.id to (theme ?: com.nuvio.tv.domain.model.AppTheme.EMERALD) }
                         }
                     ) { entries -> entries.toMap() }
                 }
@@ -188,6 +188,7 @@ class ProfileSelectionViewModel @Inject constructor(
         avatarId: String? = null,
         copyFromProfileId: Int? = null,
         copyProviderCredentials: Boolean = false,
+        kidsAge: Int? = null,
         onComplete: (CreateProfileResult) -> Unit = {}
     ) {
         if (_isCreating.value) return
@@ -198,7 +199,15 @@ class ProfileSelectionViewModel @Inject constructor(
                     name = name,
                     avatarColorHex = avatarColorHex,
                     avatarId = avatarId
-                )
+                )?.let { created ->
+                    if (kidsAge != null) {
+                        val kid = created.copy(kidsAge = kidsAge)
+                        profileManager.updateProfile(kid)
+                        kid
+                    } else {
+                        created
+                    }
+                }
                 if (profile != null) {
                     profileSyncService.pushToRemote()
                     val copyResult = copyFromProfileId?.let { sourceProfileId ->
