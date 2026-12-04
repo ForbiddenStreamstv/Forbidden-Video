@@ -123,7 +123,7 @@ internal fun ForbiddenAccountSettingsContent(
                 )
                 SettingsActionRow(
                     title = if (state.busy) "Signing in…" else "Sign in",
-                    subtitle = "No account? Make one at $site",
+                    subtitle = "Use your Forbidden Video username and password",
                     trailingIcon = Icons.AutoMirrored.Filled.Login,
                     enabled = !state.busy && username.isNotBlank() && password.isNotEmpty(),
                     onClick = { viewModel.signIn(username, password) }

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,7 +44,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Forbidden Video: full-screen sign-in shown when the app opens and this TV isn't signed in.
- * "Not now" hides it until the app is next opened.
+ * Signing in is required; Back closes the app.
  */
 @Composable
 fun FirstLaunchSignInScreen(
@@ -57,7 +56,6 @@ fun FirstLaunchSignInScreen(
     var password by remember { mutableStateOf("") }
     val usernameFocus = remember { FocusRequester() }
     val passwordFocus = remember { FocusRequester() }
-    val site = account.siteUrl.removePrefix("https://").removePrefix("http://")
     val green = Color(0xFF7BC13A)
     val canSubmit = !state.busy && username.isNotBlank() && password.isNotEmpty()
     val submit = { if (canSubmit) scope.launch { account.signIn(username, password) } }
@@ -162,27 +160,6 @@ fun FirstLaunchSignInScreen(
                 }
                 state.message?.let {
                     Text(it, color = Color(0xFFFF8A80), fontSize = 15.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-                }
-                Text(
-                    "No account? Make one free at\n$site",
-                    color = Color(0xFF9AA890),
-                    fontSize = 14.sp,
-                    lineHeight = 21.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(2.dp))
-                Button(
-                    onClick = { account.skipSignIn() },
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                    colors = ButtonDefaults.colors(
-                        containerColor = Color.Transparent,
-                        contentColor = Color(0xFF9AA890),
-                        focusedContainerColor = Color(0xFF1A2214),
-                        focusedContentColor = Color(0xFFEEF3E8)
-                    )
-                ) {
-                    Text("Not now", fontSize = 15.sp)
                 }
             }
         }
