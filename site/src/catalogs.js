@@ -43,6 +43,21 @@ const GENRES = {
   },
 };
 
+// TMDB genre ids -> the names used in the genre drop-down (so the app can also filter by them).
+const GENRE_NAMES = {
+  28: ["Action"], 12: ["Adventure"], 16: ["Animation"], 35: ["Comedy"], 80: ["Crime"], 99: ["Documentary"],
+  18: ["Drama"], 10751: ["Family"], 14: ["Fantasy"], 36: ["History"], 27: ["Horror"], 10402: ["Music"],
+  9648: ["Mystery"], 10749: ["Romance"], 878: ["Sci-Fi"], 53: ["Thriller"], 10752: ["War"], 37: ["Western"],
+  10770: ["TV Movie"], 10759: ["Action", "Adventure"], 10762: ["Kids"], 10763: ["News"], 10764: ["Reality"],
+  10765: ["Sci-Fi", "Fantasy"], 10766: ["Soap"], 10767: ["Talk"], 10768: ["War", "Politics"],
+};
+
+function genreNames(ids) {
+  const names = [];
+  for (const id of ids || []) for (const n of GENRE_NAMES[id] || []) if (!names.includes(n)) names.push(n);
+  return names.length ? names : undefined;
+}
+
 const PAGE = 20;
 const IMG = "https://image.tmdb.org/t/p/";
 
@@ -106,7 +121,7 @@ export async function handleCatalogs(request, env, ctx, url) {
   if (genreName && !genreId) return out({ metas: [] }, 3600);
 
   const cache = caches.default;
-  const cacheKey = new Request(`https://catalog-cache-v3.forbidden.invalid/${catalogId}/${genreId || "all"}/${page}`);
+  const cacheKey = new Request(`https://catalog-cache-v4.forbidden.invalid/${catalogId}/${genreId || "all"}/${page}`);
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
 
@@ -138,6 +153,7 @@ export async function handleCatalogs(request, env, ctx, url) {
       background: t.backdrop_path ? IMG + "w1280" + t.backdrop_path : undefined,
       description: t.overview || undefined,
       releaseInfo: (t.release_date || t.first_air_date || "").slice(0, 4) || undefined,
+      genres: genreNames(t.genre_ids),
       certification: info.cert === null ? undefined : info.cert,
     };
   }))).filter(Boolean);
