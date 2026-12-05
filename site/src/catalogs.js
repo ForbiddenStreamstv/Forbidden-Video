@@ -85,7 +85,11 @@ function sourceFor(catalogId, type) {
     with_watch_providers: String(s.provider), watch_region: "US", with_watch_monetization_types: "flatrate",
   };
   const k = KIDS.find((x) => catalogId === `fv-${x.id}-${type}` && x[type]);
-  return k ? { ...k[type] } : null;
+  if (k) return { ...k[type] };
+  // Not in the manifest: kids profiles load these in place of other addons' catalogs.
+  if (catalogId === `fv-popular-${type}`) return {};
+  if (catalogId === `fv-top-${type}`) return { sort_by: "vote_average.desc", "vote_count.gte": "200" };
+  return null;
 }
 
 export function catalogManifest() {
@@ -141,10 +145,10 @@ export async function handleCatalogs(request, env, ctx, url) {
   const discover = new URL(`https://api.themoviedb.org/3/discover/${kind}`);
   const params = {
     api_key: env.TMDB_API_KEY,
-    ...source,
     sort_by: "popularity.desc",
     include_adult: "false",
     language: "en-US",
+    ...source,
     page: String(page),
   };
   if (genreId) params.with_genres = genreId;

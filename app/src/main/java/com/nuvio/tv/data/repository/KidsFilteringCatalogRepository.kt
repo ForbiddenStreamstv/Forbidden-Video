@@ -42,10 +42,27 @@ class KidsFilteringCatalogRepository @Inject constructor(
         // Our own website catalogs can do the age filtering themselves, so a kids profile gets
         // whole pages of titles for its age instead of a page that is mostly filtered away.
         val kidAge = kids.activeKidsProfile?.kidsAge
-        val args = if (kidAge != null && isSiteCatalog(addonBaseUrl)) extraArgs + ("age" to kidAge.toString()) else extraArgs
+        // Other addons' catalogs (Cinemeta and the like) are mostly grown-up titles, so a kids
+        // profile gets the website's age-filtered popular / top-rated list in their place.
+        val site = com.nuvio.tv.BuildConfig.ACCOUNT_SITE_URL.trimEnd('/')
+        val replaceWithSite = kidAge != null &&
+            !isSiteCatalog(addonBaseUrl) &&
+            site.startsWith("http") &&
+            (type == "movie" || type == "series") &&
+            extraArgs.keys.none { it.equals("search", ignoreCase = true) }
+        val baseUrl = if (replaceWithSite) "$site/catalogs" else addonBaseUrl
+        val id = if (replaceWithSite) {
+            val label = "$catalogId $catalogName".lowercase()
+            val top = listOf("top", "featured", "rated", "best").any { it in label }
+            "fv-${if (top) "top" else "popular"}-$type"
+        } else catalogId
+        val step = if (replaceWithSite) SITE_PAGE else skipStep
+        val args = if (kidAge != null && (replaceWithSite || isSiteCatalog(addonBaseUrl))) {
+            extraArgs + ("age" to kidAge.toString())
+        } else extraArgs
         fun load(atSkip: Int) = inner.getCatalog(
-            addonBaseUrl, addonId, addonName, catalogId, catalogName, type,
-            atSkip, skipStep, args, supportsSkip, posterScreen
+            baseUrl, addonId, addonName, id, catalogName, type,
+            atSkip, step, args, supportsSkip || replaceWithSite, posterScreen
         )
 
         if (kids.activeKidsProfile == null) {
@@ -75,7 +92,7 @@ class KidsFilteringCatalogRepository @Inject constructor(
                 page.supportsSkip && page.hasMore && page.items.isNotEmpty() &&
                 extraPages < MAX_EXTRA_PAGES
             ) {
-                val nextSkip = if (page.nextSkip > 0) page.nextSkip else skip + (extraPages + 1) * skipStep
+                val nextSkip = if (page.nextSkip > 0) page.nextSkip else skip + (extraPages + 1) * step
                 val next = load(nextSkip).first { it !is NetworkResult.Loading }
                 if (next !is NetworkResult.Success || next.data.items.isEmpty()) break
                 page = next.data
@@ -83,7 +100,13 @@ class KidsFilteringCatalogRepository @Inject constructor(
                 extraPages++
             }
             // The row continues from where these extra pages stopped.
-            emit(NetworkResult.Success(page.copy(items = kept.values.toList())))
+            // Kept under the catalog the row asked for, so the row still finds its next page.
+            emit(NetworkResult.Success(page.copy(
+                items = kept.values.toList(),
+                addonBaseUrl = addonBaseUrl,
+                catalogId = catalogId,
+                extraArgs = extraArgs
+            )))
         }
     }
 
@@ -97,6 +120,7 @@ class KidsFilteringCatalogRepository @Inject constructor(
 
     private companion object {
         const val TARGET_PER_PAGE = 15
+        const val SITE_PAGE = 20
         const val MAX_EXTRA_PAGES = 3
     }
 }

@@ -346,11 +346,19 @@ class ProfileSettingsSyncService @Inject constructor(
                             ?: error("Source TV settings are unavailable")
                     }
 
+                    // Forbidden Video: what this profile removed from Continue Watching is its own;
+                    // copying the main profile's settings must not bring those titles back.
+                    val dismissedKey = stringSetPreferencesKey("dismissed_next_up_keys")
+                    val keptDismissed = profileDataStoreFactory.get(targetProfileId, "trakt_settings")
+                        .data.first()[dismissedKey].orEmpty()
                     applySettingsBlob(
                         profileId = targetProfileId,
                         featuresJson = targetFeatures,
                         signature = buildSettingsSignature(targetFeatures)
                     )
+                    profileDataStoreFactory.get(targetProfileId, "trakt_settings").edit { prefs ->
+                        if (keptDismissed.isEmpty()) prefs.remove(dismissedKey) else prefs[dismissedKey] = keptDismissed
+                    }
                     if (copyProviderCredentials) {
                         if (authManager.isAuthenticated) {
                             if (profileManager.activeProfileId.value == targetProfileId) {
