@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.foundation.lazy.LazyColumn
@@ -564,6 +565,15 @@ fun StreamScreen(
                         .fillMaxHeight()
                 )
             }
+            // Forbidden Video: auto-select stream switch.
+            val autoSelect by viewModel.autoSelectStream.collectAsStateWithLifecycle()
+            AutoSelectStreamSwitch(
+                checked = autoSelect,
+                onToggle = { viewModel.setAutoSelectStream(!autoSelect) },
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 48.dp, bottom = 32.dp)
+            )
         }
 
         RewatchPromptOverlay(
@@ -1702,6 +1712,59 @@ internal fun PlayerChoiceDialog(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun AutoSelectStreamSwitch(
+    checked: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val green = Color(0xFF7BC13A)
+    androidx.tv.material3.Surface(
+        onClick = onToggle,
+        modifier = modifier,
+        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(androidx.compose.foundation.shape.RoundedCornerShape(24.dp)),
+        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
+            containerColor = Color(0xCC141A10),
+            focusedContainerColor = Color(0xFF1A2214)
+        ),
+        border = androidx.tv.material3.ClickableSurfaceDefaults.border(
+            focusedBorder = androidx.tv.material3.Border(
+                androidx.compose.foundation.BorderStroke(2.dp, green),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
+            )
+        ),
+        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1.04f)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            androidx.tv.material3.Text(
+                "Auto-select stream",
+                color = Color(0xFFEEF3E8),
+                fontSize = 15.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+            )
+            // Slider-style switch
+            Box(
+                modifier = Modifier
+                    .size(width = 44.dp, height = 24.dp)
+                    .background(if (checked) green else Color(0xFF3A4732), androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
+                contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
+            ) {
+                Box(
+                    modifier = Modifier
+                        .padding(3.dp)
+                        .size(18.dp)
+                        .background(Color.White, androidx.compose.foundation.shape.CircleShape)
+                )
             }
         }
     }

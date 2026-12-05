@@ -51,11 +51,12 @@ fun EssentialPlaybackSettingsContent(
         ) {
             item(key = "header") {
                 SettingsDetailHeader(
-                    title = stringResource(R.string.essential_playback_header_title),
-                    subtitle = stringResource(R.string.essential_playback_header_subtitle)
+                    title = "Subtitles",
+                    subtitle = "Turn subtitles on or off in the player; your choice is kept for every video."
                 )
             }
-            item(key = "playback_basics") {
+            // Forbidden Video: stream auto-select is on the stream screen; next episode always plays.
+            if (false) item(key = "playback_basics") {
                 SettingsGroupCard(modifier = Modifier.fillMaxWidth(), title = stringResource(R.string.essential_playback_basics)) {
                     SettingsActionRow(
                         title = stringResource(R.string.essential_stream_selection),
@@ -124,13 +125,18 @@ fun EssentialPlaybackSettingsContent(
                 }
             }
             item(key = "subtitles_audio") {
-                SettingsGroupCard(modifier = Modifier.fillMaxWidth(), title = stringResource(R.string.essential_subtitles_and_audio)) {
+                SettingsGroupCard(modifier = Modifier.fillMaxWidth(), title = "Subtitles") {
                     SettingsActionRow(
                         title = stringResource(R.string.essential_subtitle_language),
                         subtitle = stringResource(R.string.essential_subtitle_language_subtitle),
                         value = settings?.let { subtitleLanguageLabel(it.subtitleStyle) },
                         onClick = { showSubtitleLanguageDialog = true },
-                        enabled = settings != null
+                        enabled = settings != null,
+                        modifier = if (initialFocusRequester != null) {
+                            Modifier.focusRequester(initialFocusRequester)
+                        } else {
+                            Modifier
+                        }
                     )
                     SettingsToggleRow(
                         title = stringResource(R.string.sub_use_forced_subtitles),
@@ -142,14 +148,14 @@ fun EssentialPlaybackSettingsContent(
                         },
                         enabled = settings != null
                     )
-                    SettingsActionRow(
+                    if (false) SettingsActionRow(
                         title = stringResource(R.string.essential_audio_language),
                         subtitle = stringResource(R.string.essential_audio_language_subtitle),
                         value = settings?.let { audioLanguageLabel(it.preferredAudioLanguage) },
                         onClick = { showAudioLanguageDialog = true },
                         enabled = settings != null
                     )
-                    SettingsActionRow(
+                    if (false) SettingsActionRow(
                         title = stringResource(R.string.audio_decoder_priority),
                         subtitle = stringResource(R.string.audio_decoder_controls),
                         value = settings?.let { decoderPriorityLabel(it.decoderPriority) },

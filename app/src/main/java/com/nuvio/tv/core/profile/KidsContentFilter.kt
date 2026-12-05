@@ -242,16 +242,33 @@ class KidsContentFilter @Inject constructor(
             }
         }
 
-        fun maxTierForAge(age: Int): Int = when {
-            age < 7 -> 0
-            age < 13 -> 1
-            age < 17 -> 2
-            else -> 3
+        /**
+         * Youngest age each rating is suitable for. A kids profile of age N sees a title only when
+         * its rating's minimum age is N or less (e.g. TV-14 needs 14, PG-13 needs 13, TV-Y7 needs 7).
+         */
+        fun minimumAge(rated: String?): Int? {
+            val r = rated?.trim()?.uppercase()?.replace(' ', '-') ?: return null
+            return when (r) {
+                "G", "TV-Y", "TV-G", "U", "E", "0", "0+", "ALL" -> 0
+                "TV-Y7", "TV-Y7-FV", "7", "7+" -> 7
+                "PG", "TV-PG", "GP", "APPROVED", "PASSED" -> 8
+                "12", "12A", "12+" -> 12
+                "PG-13", "13", "13+" -> 13
+                "TV-14", "M" -> 14
+                "15" -> 15
+                "16", "16+" -> 16
+                "R", "TV-MA" -> 17
+                "NC-17", "X", "18", "18+" -> 18
+                else -> null
+            }
         }
 
+        /** Kept for callers: the "limit" is now simply the child's age. */
+        fun maxTierForAge(age: Int): Int = age
+
         fun isAllowed(rated: String?, maxTier: Int): Boolean {
-            val r = rank(rated)
-            return r != UNKNOWN && r <= maxTier
+            val min = minimumAge(rated) ?: return false
+            return min <= maxTier
         }
 
         private val familyGenres = setOf("family", "kids", "children", "children's")
@@ -266,10 +283,12 @@ class KidsContentFilter @Inject constructor(
             return maxTier >= 1 && g.any { it == "animation" }
         }
 
-        fun describe(age: Int): String = when (maxTierForAge(age)) {
-            0 -> "G, TV-Y and TV-G"
-            1 -> "up to PG and TV-PG"
-            2 -> "up to PG-13 and TV-14"
+        fun describe(age: Int): String = when {
+            age < 7 -> "G, TV-Y, TV-G"
+            age < 8 -> "G, TV-Y, TV-G, TV-Y7"
+            age < 13 -> "up to PG and TV-PG"
+            age < 14 -> "up to PG-13 (not TV-14)"
+            age < 17 -> "up to PG-13 and TV-14"
             else -> "all ratings"
         }
 

@@ -36,6 +36,8 @@ internal fun visibleSettingsCategories(
         SettingsCategory.WATCH_PARTY -> isWatchPartyAvailable
         SettingsCategory.EXPERIENCE,
         SettingsCategory.APPEARANCE,
+        // Forbidden Video: addons and catalogs are managed on forbiddentv.com.
+        SettingsCategory.CONTENT_DISCOVERY,
         // Forbidden Video: no Debrid page — debrid is set up in the stream addons on the website.
         SettingsCategory.INTEGRATION,
         SettingsCategory.ADVANCED,

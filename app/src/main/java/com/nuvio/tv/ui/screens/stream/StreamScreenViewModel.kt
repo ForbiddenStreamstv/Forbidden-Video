@@ -214,6 +214,20 @@ class StreamScreenViewModel @Inject constructor(
 
     val streamBadgeSettings = streamBadgeSettingsDataStore.settings
 
+    /** Forbidden Video: the stream screen's "Auto-select stream" switch. */
+    val autoSelectStream: kotlinx.coroutines.flow.StateFlow<Boolean> = playerSettingsDataStore.playerSettings
+        .map { it.streamAutoPlayMode != com.nuvio.tv.data.local.StreamAutoPlayMode.MANUAL }
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+
+    fun setAutoSelectStream(enabled: Boolean) {
+        viewModelScope.launch {
+            playerSettingsDataStore.setStreamAutoPlayMode(
+                if (enabled) com.nuvio.tv.data.local.StreamAutoPlayMode.FIRST_STREAM
+                else com.nuvio.tv.data.local.StreamAutoPlayMode.MANUAL
+            )
+        }
+    }
+
     val playerPreference = playerSettingsDataStore.playerSettings
         .map { it.playerPreference }
         .distinctUntilChanged()

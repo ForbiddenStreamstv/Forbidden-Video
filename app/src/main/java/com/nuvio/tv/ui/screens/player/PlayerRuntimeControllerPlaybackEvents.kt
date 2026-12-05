@@ -28,6 +28,7 @@ import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 internal const val AUDIO_AMPLIFICATION_MIN_DB = 0
@@ -1894,6 +1895,9 @@ fun PlayerRuntimeController.onEvent(
             pendingAudioSelectionAfterSubtitleRefresh = null
             resetSubtitleAutoSyncState()
             cancelAutomaticSubtitleSync() // AutoSync hook
+            // Forbidden Video: once subtitles are turned on, keep them on for every video.
+            val pickedTracks = _uiState.value.serverSubtitleTracks.ifEmpty { _uiState.value.subtitleTracks }
+            rememberSubtitlesOnByDefault(pickedTracks.firstOrNull { it.index == event.index }?.language)
             if (_uiState.value.serverSubtitleTracks.isNotEmpty()) {
                 selectServerSubtitle(event.index)
             } else {
@@ -1923,6 +1927,8 @@ fun PlayerRuntimeController.onEvent(
             resetSubtitleAutoSyncState()
             cancelAutomaticSubtitleSync() // AutoSync hook
             rememberSubtitleDisabled()
+            // Forbidden Video: turned off here = off for every video until turned on again.
+            scope.launch { runCatching { playerSettingsDataStore.setSubtitlePreferredLanguage("none") } }
             disableSubtitles()
             if (hasBurnedInServerSubtitle) clearServerSubtitle()
             _uiState.update {
@@ -1944,6 +1950,7 @@ fun PlayerRuntimeController.onEvent(
             )
             autoSubtitleSelected = true
             rememberAddonSubtitleSelection(event.subtitle)
+            rememberSubtitlesOnByDefault(event.subtitle.lang)
             selectAddonSubtitle(event.subtitle)
             if (hasBurnedInServerSubtitle) clearServerSubtitle()
             runSelectedAutomaticSubtitleSync(event.subtitle) // AutoSync hook
@@ -2528,5 +2535,25 @@ private fun formatTorrentSpeed(context: android.content.Context, bytesPerSec: Lo
         bytesPerSec >= 1_048_576 -> context.getString(R.string.unit_speed_mb_s, String.format("%.1f", bytesPerSec / 1_048_576.0))
         bytesPerSec >= 1_024 -> context.getString(R.string.unit_speed_kb_s, String.format("%.0f", bytesPerSec / 1_024.0))
         else -> context.getString(R.string.unit_speed_b_s, bytesPerSec)
+    }
+}
+
+/**
+ * Forbidden Video: picking a subtitle makes subtitles the default for every video, in that
+ * language (or the current preferred language if the track has none). Turning them off sets "none".
+ */
+internal fun PlayerRuntimeController.rememberSubtitlesOnByDefault(language: String?) {
+    scope.launch {
+        runCatching {
+            val lang = language?.trim()?.takeIf { it.isNotBlank() && !it.equals("und", true) && !it.equals("none", true) }
+            if (lang != null) {
+                playerSettingsDataStore.setSubtitlePreferredLanguage(lang)
+            } else {
+                val current = playerSettingsDataStore.playerSettings.first().subtitleStyle.preferredLanguage
+                if (current.equals("none", true) || current.isBlank()) {
+                    playerSettingsDataStore.setSubtitlePreferredLanguage("en")
+                }
+            }
+        }
     }
 }
