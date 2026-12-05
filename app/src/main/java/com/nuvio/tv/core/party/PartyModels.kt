@@ -174,6 +174,7 @@ enum class PartyError {
 internal fun partyErrorOf(code: String?): PartyError? = when (code) {
     null -> null
     "party_not_found" -> PartyError.NotFound
+    "sign_in_required" -> PartyError.SignInRequired
     "party_full" -> PartyError.Full
     "removed", "not_member" -> PartyError.Removed
     "party_ended" -> PartyError.Ended

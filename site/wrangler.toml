@@ -12,3 +12,12 @@ binding = "ASSETS"
 binding = "DB"
 database_name = "forbidden-video"
 database_id = "__D1_DATABASE_ID__"   # filled in by the deploy workflow
+
+# Watch parties: one Durable Object per party (SQLite-backed, works on the free plan).
+[[durable_objects.bindings]]
+name = "PARTY"
+class_name = "PartyRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PartyRoom"]

@@ -7,12 +7,16 @@
 //   PUT  /api/addons    {addons:[{url,name}]}        (replaces the list, keeps order)
 //   POST /api/password  {current, next}              (change password)
 //   POST /api/ratings   {items:[{id,type}]}          age ratings for kids profiles (see ratings.js)
+//   /api/party/...                                   watch parties (see party.js)
 //   GET  /catalogs/manifest.json                     streaming-service catalogs addon (see catalogs.js)
 //   GET  /tmdb/3/...                                 TMDB for the TV app (Bearer token; the TMDB key
 //                                                    stays here as the TMDB_API_KEY secret)
 
 import { handleCatalogs } from "./catalogs.js";
 import { handleRatings } from "./ratings.js";
+import { handleParty, PartyRoom, partyInvitePage } from "./party.js";
+
+export { PartyRoom };
 
 const ITERATIONS = 100000; // Workers' PBKDF2 maximum
 const SESSION_DAYS = 365;
@@ -23,6 +27,8 @@ const LOCK_MINUTES = 15;
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    const invite = /^\/party\/([A-Za-z0-9 %]{1,20})\/?$/.exec(url.pathname);
+    if (invite) return partyInvitePage(decodeURIComponent(invite[1]));
     if (url.pathname.startsWith("/catalogs/")) {
       try {
         return await handleCatalogs(request, env, ctx, url);
@@ -58,6 +64,7 @@ async function route(request, env, path) {
   if (path === "/api/addons" && m === "PUT") return putAddons(request, env);
   if (path === "/api/password" && m === "POST") return changePassword(request, env);
   if (path === "/api/ratings" && m === "POST") return handleRatings(request, env, authUser);
+  if (path.startsWith("/api/party/")) return handleParty(request, env, new URL(request.url), authUser);
   return json({ error: "Not found" }, 404);
 }
 

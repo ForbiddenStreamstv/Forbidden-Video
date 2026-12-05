@@ -1,14 +1,10 @@
 package com.nuvio.tv.core.party
 
 import android.util.Log
-import com.nuvio.tv.core.auth.AuthManager
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.sync.SyncClientIdentity
 import com.nuvio.tv.data.remote.supabase.AvatarRepository
-import com.nuvio.tv.domain.model.AuthState
 import com.nuvio.tv.domain.model.ServerConfiguration
-import io.github.jan.supabase.realtime.Presence
-import io.github.jan.supabase.realtime.Realtime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,8 +48,8 @@ import kotlin.time.TimeMark
 @Singleton
 class PartyRepository @Inject constructor(
     private val api: PartyApi,
-    private val realtime: Realtime,
-    private val authManager: AuthManager,
+    // Forbidden Video: watch parties use the Forbidden Video account and forbiddentv.com.
+    private val account: com.nuvio.tv.core.fvaccount.ForbiddenAccount,
     private val profileManager: ProfileManager,
     private val avatarRepository: AvatarRepository,
     private val syncClientIdentity: SyncClientIdentity,
@@ -79,11 +75,11 @@ class PartyRepository @Inject constructor(
     private val _sharedStream = MutableStateFlow<PartyStream?>(null)
     val sharedStream: StateFlow<PartyStream?> = _sharedStream.asStateFlow()
 
-    private val _available = MutableStateFlow(serverConfiguration.capabilities.watchParty)
+    private val _available = MutableStateFlow(api.isConfigured)
     val available: StateFlow<Boolean> = _available.asStateFlow()
 
-    val canUse: StateFlow<Boolean> = combine(_available, authManager.authState) { available, auth ->
-        available && auth is AuthState.FullAccount
+    val canUse: StateFlow<Boolean> = combine(_available, account.state) { available, accountState ->
+        available && accountState.signedIn
     }.stateIn(scope, SharingStarted.Eagerly, false)
 
     val profile: StateFlow<PartyProfile> = combine(profileManager.profiles, profileManager.activeProfileId) { profiles, activeId ->
@@ -99,7 +95,6 @@ class PartyRepository @Inject constructor(
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), PartyProfile(name = "", imageUrl = null, color = null))
 
-    private val storageUrl = "${serverConfiguration.backendUrl.trimEnd('/')}/storage/v1/object/"
 
     private var channel: PartyChannel? = null
     private var sessionScope: CoroutineScope? = null
@@ -114,8 +109,8 @@ class PartyRepository @Inject constructor(
 
     init {
         scope.launch {
-            authManager.authState.collect { auth ->
-                if (auth !is AuthState.FullAccount && auth !is AuthState.Loading && _state.value.party != null) {
+            account.state.collect { accountState ->
+                if (!accountState.signedIn && _state.value.party != null) {
                     mutex.withLock { stopSession() }
                 }
             }
@@ -126,7 +121,6 @@ class PartyRepository @Inject constructor(
 
     fun refreshAvailability() {
         scope.launch {
-            if (!serverConfiguration.capabilities.watchParty) return@launch
             val enabled = runRemote { api.enabled() } ?: return@launch
             _available.value = enabled
             if (!enabled) finish(PartyEvent.Ended)
@@ -248,7 +242,7 @@ class PartyRepository @Inject constructor(
 
     private suspend fun start(request: suspend (PartyIdentity) -> PartySnapshot): PartyError? {
         if (!_available.value) return PartyError.Unavailable
-        if (authManager.authState.value !is AuthState.FullAccount) return PartyError.SignInRequired
+        if (!account.state.value.signedIn) return PartyError.SignInRequired
         return withContext(dispatcher) {
             mutex.withLock {
                 _state.update { it.copy(busy = true) }
@@ -280,7 +274,7 @@ class PartyRepository @Inject constructor(
     private fun startSession(party: ActiveParty, playback: PartyPlayback?) {
         val job = SupervisorJob(scope.coroutineContext[Job])
         val session = CoroutineScope(dispatcher + job)
-        val partyChannel = PartyChannel(realtime, party.id, party.memberId)
+        val partyChannel = PartyChannel(api, party.id, party.memberId)
         sessionJob = job
         sessionScope = session
         channel = partyChannel
@@ -389,14 +383,14 @@ class PartyRepository @Inject constructor(
         }
     }
 
-    private fun onPresence(joins: Map<String, Presence>, leaves: Map<String, Presence>) {
+    private fun onPresence(joins: Map<String, JsonObject>, leaves: Map<String, JsonObject>) {
         val party = _state.value.party ?: return
         val presence = party.presence.toMutableMap()
         val left = leaves.keys.filter { it != party.memberId && it !in joins }
         presence -= left.toSet()
         joins.forEach { (key, value) ->
             if (key == party.memberId || key in presence) return@forEach
-            val decoded = decode(value.state, PartyPresence.serializer()) ?: PartyPresence(memberId = key)
+            val decoded = decode(value, PartyPresence.serializer()) ?: PartyPresence(memberId = key)
             presence[key] = decoded.copy(memberId = key)
             if (decoded.status == PartyMemberStatus.Ready) ignoredWaiting.remove(key)
         }
@@ -654,7 +648,12 @@ class PartyRepository @Inject constructor(
         return PartyIdentity(
             deviceId = deviceId(),
             displayName = profile?.name?.trim()?.takeIf { it.isNotEmpty() }?.take(40) ?: DEFAULT_NAME,
-            avatarUrl = profile?.let { avatarRepository.shareableImageUrl(it) }?.takeIf { it.startsWith("https://") && it.length <= 512 },
+            avatarUrl = profile?.let { p ->
+                p.avatarUrl?.takeIf { it.startsWith("https://") }
+                    ?: p.avatarId?.let { id ->
+                        avatarRepository.getAvatarImageUrl(id, runCatching { avatarRepository.getAvatarCatalog() }.getOrDefault(emptyList()))
+                    }
+            }?.takeIf { (it.startsWith("https://") || it.startsWith("file:///android_asset/avatars/")) && it.length <= 512 },
             avatarColor = profile?.avatarColorHex?.takeIf { COLOR_PATTERN.matches(it) },
             profileIndex = profile?.id,
         )
@@ -682,7 +681,11 @@ class PartyRepository @Inject constructor(
         runCatching { PartyApi.json.decodeFromJsonElement(serializer, element) }.getOrNull()
 
     private fun List<PartyMember>.withSafeAvatars(): List<PartyMember> =
-        map { member -> member.copy(avatarUrl = member.avatarUrl?.takeIf { it.startsWith(storageUrl) }) }
+        map { member ->
+            member.copy(avatarUrl = member.avatarUrl?.takeIf {
+                it.startsWith("https://") || it.startsWith("file:///android_asset/avatars/")
+            })
+        }
 
     private fun JsonObject.string(key: String): String? =
         (get(key) as? JsonPrimitive)?.contentOrNull
@@ -701,7 +704,7 @@ class PartyRepository @Inject constructor(
             maxMembers = info.maxMembers,
             connected = false,
             hostOnly = info.hostOnly,
-            inviteLink = if (serverConfiguration.isCustom) "nuvio://party/${info.code}" else "https://nuvio.tv/party/${info.code}",
+            inviteLink = "${com.nuvio.tv.BuildConfig.ACCOUNT_SITE_URL.trimEnd('/')}/party/${info.code}",
         )
     }
 

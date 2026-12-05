@@ -21,3 +21,4 @@ Forbidden Video is a modified version of [Nuvio TV](https://github.com/NuvioMedi
 - Built-in streaming-service catalogs (Netflix, Disney+, Prime Video, HBO Max, Hulu, Paramount+, Apple TV+, Peacock) served by the website at `/catalogs/manifest.json` and added automatically.
 - Streams this TV can't decode (e.g. 8K on a 4K box) are hidden; debrid-cloud file catalogs ("other" type) are hidden.
 - Calendar goes back without limit; profiles can be moved left/right; remaining "Nuvio" text replaced (license credit kept).
+- Watch parties run on the account website instead of Nuvio's servers: one Cloudflare Durable Object per party (`site/src/party.js`), joined by 6-letter code from any signed-in account or profile. The app's `PartyApi`/`PartyChannel` talk to `/api/party/*` and a WebSocket; invite links open `forbiddentv.com/party/CODE`.
