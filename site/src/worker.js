@@ -6,11 +6,13 @@
 //   GET  /api/addons                                 -> {addons:[{url,name}]}
 //   PUT  /api/addons    {addons:[{url,name}]}        (replaces the list, keeps order)
 //   POST /api/password  {current, next}              (change password)
+//   POST /api/ratings   {items:[{id,type}]}          age ratings for kids profiles (see ratings.js)
 //   GET  /catalogs/manifest.json                     streaming-service catalogs addon (see catalogs.js)
 //   GET  /tmdb/3/...                                 TMDB for the TV app (Bearer token; the TMDB key
 //                                                    stays here as the TMDB_API_KEY secret)
 
 import { handleCatalogs } from "./catalogs.js";
+import { handleRatings } from "./ratings.js";
 
 const ITERATIONS = 100000; // Workers' PBKDF2 maximum
 const SESSION_DAYS = 365;
@@ -55,6 +57,7 @@ async function route(request, env, path) {
   if (path === "/api/addons" && m === "GET") return getAddons(request, env);
   if (path === "/api/addons" && m === "PUT") return putAddons(request, env);
   if (path === "/api/password" && m === "POST") return changePassword(request, env);
+  if (path === "/api/ratings" && m === "POST") return handleRatings(request, env, authUser);
   return json({ error: "Not found" }, 404);
 }
 

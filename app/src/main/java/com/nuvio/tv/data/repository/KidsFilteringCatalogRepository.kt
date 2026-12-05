@@ -84,7 +84,7 @@ class KidsFilteringCatalogRepository @Inject constructor(
     }
 
     private companion object {
-        const val TARGET_PER_PAGE = 20
-        const val MAX_EXTRA_PAGES = 5
+        const val TARGET_PER_PAGE = 15
+        const val MAX_EXTRA_PAGES = 2
     }
 }

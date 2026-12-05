@@ -24,3 +24,8 @@ CREATE TABLE IF NOT EXISTS login_attempts (
   fails INTEGER NOT NULL,
   last_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ratings (
+  id TEXT PRIMARY KEY,
+  rating TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);

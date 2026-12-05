@@ -13,7 +13,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Request
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
@@ -52,16 +54,59 @@ class KidsContentFilter @Inject constructor(
     suspend fun filter(items: List<MetaPreview>): List<MetaPreview> {
         val kid = activeKidsProfile ?: return items
         val maxTier = maxTierForAge(kid.kidsAge ?: return items)
-        return coroutineScope {
-            items.map { item ->
-                async {
-                    val rating = ratingFor(item)
-                    item.takeIf {
-                        // Strict: only titles whose rating is known and fits the age limit.
-                        isAllowed(rating, maxTier)
+        // Look up every unknown rating for this row in as few website requests as possible,
+        // within a time limit; anything still unknown is hidden now and looked up again later.
+        kotlinx.coroutines.withTimeoutOrNull(BATCH_TIME_LIMIT_MS) { resolveRatings(items) }
+        return items.filter { item ->
+            val known = item.ageRating?.takeIf { rank(it) != UNKNOWN }
+                ?: cachedRating(item.imdbId ?: item.id)?.ifBlank { null }
+            // Strict: only titles whose rating is known and fits the age limit.
+            isAllowed(known, maxTier)
+        }
+    }
+
+    /** Fills the TV's rating cache for [items] using the website's batch endpoint. */
+    private suspend fun resolveRatings(items: List<MetaPreview>) {
+        val site = BuildConfig.ACCOUNT_SITE_URL.trimEnd('/')
+        var pending = items
+            .filter { it.ageRating.isNullOrBlank() || rank(it.ageRating) == UNKNOWN }
+            .mapNotNull { item -> cacheKey(item.imdbId ?: item.id)?.let { it to item.apiType } }
+            .filter { (id, _) -> cachedRating(id) == null }
+            .distinctBy { it.first }
+        if (pending.isEmpty()) return
+        if (!site.startsWith("http")) {
+            // No website: one by one (slower).
+            coroutineScope { pending.map { (id, type) -> async { lookup(id, type) } }.awaitAll() }
+            return
+        }
+        repeat(MAX_BATCH_ROUNDS) {
+            if (pending.isEmpty()) return
+            val body = JSONObject().put("items", org.json.JSONArray().apply {
+                pending.take(60).forEach { (id, type) -> put(JSONObject().put("id", id).put("type", type)) }
+            }).toString()
+            val answered = withContext(Dispatchers.IO) {
+                runCatching {
+                    http.newCall(
+                        Request.Builder().url("$site/api/ratings")
+                            .post(body.toRequestBody(JSON_TYPE))
+                            .build()
+                    ).execute().use { r ->
+                        if (!r.isSuccessful) return@use null
+                        JSONObject(r.body?.string().orEmpty()).optJSONObject("ratings")
                     }
-                }
-            }.awaitAll().filterNotNull()
+                }.getOrNull()
+            } ?: return
+            val now = System.currentTimeMillis()
+            val editor = disk.edit()
+            answered.keys().forEach { id ->
+                val rating = answered.optString(id)
+                memory[id] = rating
+                editor.putString(id, rating).putLong("$id#t", now)
+            }
+            editor.apply()
+            val before = pending.size
+            pending = pending.filter { (id, _) -> !answered.has(id) }
+            if (pending.size == before) return // the website couldn't answer any more right now
         }
     }
 
@@ -91,7 +136,7 @@ class KidsContentFilter @Inject constructor(
             if (cached == null) { missing += item; item } else item.copy(ageRating = cached.ifBlank { null })
         }
         if (missing.isNotEmpty()) {
-            background.launch { missing.forEach { runCatching { lookup(it.imdbId ?: it.id, it.apiType) } } }
+            background.launch { runCatching { resolveRatings(missing) } }
         }
         return out
     }
@@ -180,6 +225,10 @@ class KidsContentFilter @Inject constructor(
     }
 
     companion object {
+        private const val BATCH_TIME_LIMIT_MS = 12_000L
+        private const val MAX_BATCH_ROUNDS = 4
+        private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
+
         const val UNKNOWN = 99
 
         fun rank(rated: String?): Int {
