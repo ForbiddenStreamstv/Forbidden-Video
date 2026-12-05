@@ -137,7 +137,7 @@ export async function handleCatalogs(request, env, ctx, url) {
   const age = ageStr != null && /^\d{1,2}$/.test(ageStr) ? parseInt(ageStr, 10) : null;
 
   const cache = caches.default;
-  const cacheKey = new Request(`https://catalog-cache-v4.forbidden.invalid/${catalogId}/${genreId || "all"}/${age == null ? "any" : "age" + age}/${page}`);
+  const cacheKey = new Request(`https://catalog-cache-v5.forbidden.invalid/${catalogId}/${genreId || "all"}/${age == null ? "any" : "age" + age}/${page}`);
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
 
@@ -152,6 +152,10 @@ export async function handleCatalogs(request, env, ctx, url) {
     page: String(page),
   };
   if (genreId) params.with_genres = genreId;
+  // Popular / top-rated lists for young kids: stick to kids, family and animated titles.
+  if (age != null && age < 13 && !genreId && /^fv-(popular|top)-/.test(catalogId)) {
+    params.with_genres = type === "movie" ? "10751|16" : "10762|10751|16";
+  }
   if (age != null) {
     params.certification_country = "US";
     params.certification = ratingsForAge(type, age).join("|");
