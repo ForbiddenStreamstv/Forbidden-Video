@@ -315,8 +315,41 @@ fun StreamScreen(
         onBackPress()
     }
 
+    // Auto-select waits 10 seconds with the list on screen, so a stream can still be picked by hand.
+    // Picking one, or turning the switch off, cancels the automatic pick.
+    // Counted from when this screen opens.
+    val autoPickDeadline = remember { System.currentTimeMillis() + AUTO_PICK_DELAY_MS }
+    var autoPickCancelled by remember { mutableStateOf(false) }
+    var autoPickSecondsLeft by remember { mutableStateOf<Int?>(null) }
+    val autoSelectOn by viewModel.autoSelectStream.collectAsStateWithLifecycle()
+    LaunchedEffect(autoSelectOn) {
+        if (!autoSelectOn && autoPickSecondsLeft != null) autoPickCancelled = true
+    }
+    suspend fun waitBeforeAutoPick(): Boolean {
+        if (autoPickCancelled) return false
+        try {
+            while (true) {
+                if (autoPickCancelled || !viewModel.autoSelectStream.value) return false
+                val left = autoPickDeadline - System.currentTimeMillis()
+                if (left <= 0) return true
+                autoPickSecondsLeft = ((left + 999) / 1000).toInt()
+                coroutineDelay(minOf(left, 250L))
+            }
+        } finally {
+            autoPickSecondsLeft = null
+        }
+    }
+    fun cancelAutoPick() {
+        autoPickCancelled = true
+        autoPickSecondsLeft = null
+    }
+
     LaunchedEffect(uiState.autoPlayStream) {
         val stream = uiState.autoPlayStream ?: return@LaunchedEffect
+        if (!waitBeforeAutoPick()) {
+            viewModel.onEvent(StreamScreenEvent.OnAutoPlayConsumed)
+            return@LaunchedEffect
+        }
         // User aborted the auto-next chain that navigated here — don't auto-launch; show the list.
         if (viewModel.isAutoNextContinuationAborted()) {
             viewModel.consumeAbortedAutoNextContinuation()
@@ -358,6 +391,10 @@ fun StreamScreen(
 
     LaunchedEffect(uiState.autoPlayPlaybackInfo) {
         val playbackInfo = uiState.autoPlayPlaybackInfo ?: return@LaunchedEffect
+        if (!waitBeforeAutoPick()) {
+            viewModel.onEvent(StreamScreenEvent.OnAutoPlayConsumed)
+            return@LaunchedEffect
+        }
         // User aborted the auto-next chain that navigated here — don't auto-launch; show the list.
         if (viewModel.isAutoNextContinuationAborted()) {
             viewModel.consumeAbortedAutoNextContinuation()
@@ -450,7 +487,7 @@ fun StreamScreen(
             }
         )
 
-        if (!uiState.autoPlayDecided) {
+        if (!uiState.autoPlayDecided && autoPickSecondsLeft == null) {
             LoadingOverlay(
                 visible = true,
                 backdropUrl = uiState.backdrop ?: uiState.poster,
@@ -459,7 +496,7 @@ fun StreamScreen(
                 message = stringResource(R.string.stream_finding_source),
                 modifier = Modifier.fillMaxSize()
             )
-        } else if (showOverlay) {
+        } else if (showOverlay && autoPickSecondsLeft == null) {
             LoadingOverlay(
                 visible = true,
                 backdropUrl = uiState.backdrop ?: uiState.poster,
@@ -500,6 +537,7 @@ fun StreamScreen(
                     resumeText = resumeText,
                     autoSelectStream = viewModel.autoSelectStream.collectAsStateWithLifecycle().value,
                     onToggleAutoSelect = { viewModel.setAutoSelectStream(!viewModel.autoSelectStream.value) },
+                    autoPickSecondsLeft = autoPickSecondsLeft,
                     error = uiState.error,
                     streams = uiState.filteredStreams,
                     availableAddons = uiState.availableAddons,
@@ -514,6 +552,7 @@ fun StreamScreen(
                     sharedStream = sharedStream,
                     partySource = partySource,
                     onSharedStreamSelected = { stream ->
+                        cancelAutoPick()
                         scope.coroutineLaunch {
                             val playbackInfo = viewModel.resolveStreamForPlayback(
                                 stream = stream,
@@ -528,6 +567,7 @@ fun StreamScreen(
                         }
                     },
                     onStreamSelected = { stream ->
+                        cancelAutoPick()
                         val currentIndex = uiState.filteredStreams.indexOfFirst {
                             it.url == stream.url &&
                                 it.infoHash == stream.infoHash &&
@@ -812,6 +852,7 @@ private fun RightStreamSection(
     resumeText: String?,
     autoSelectStream: Boolean = false,
     onToggleAutoSelect: () -> Unit = {},
+    autoPickSecondsLeft: Int? = null,
     error: String?,
     streams: List<Stream>,
     availableAddons: List<String>,
@@ -988,6 +1029,15 @@ private fun RightStreamSection(
                         checked = autoSelectStream,
                         onToggle = onToggleAutoSelect
                     )
+
+                    if (autoPickSecondsLeft != null) {
+                        Text(
+                            text = "Playing best stream in ${autoPickSecondsLeft}s",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = NuvioTheme.colors.TextPrimary,
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        )
+                    }
                 }
 
                 // Addon filter chips
@@ -1775,3 +1825,5 @@ private fun AutoSelectStreamSwitch(
         }
     }
 }
+
+private const val AUTO_PICK_DELAY_MS = 10_000L

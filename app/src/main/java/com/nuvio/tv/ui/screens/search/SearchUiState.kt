@@ -61,5 +61,33 @@ data class DiscoverCatalog(
     val type: String,
     val genres: List<String>,
     val supportsSkip: Boolean,
-    val skipStep: Int
+    val skipStep: Int,
+    /** False when the addon has no genre filter of its own: the app filters by each title's genres. */
+    val addonFiltersGenre: Boolean = true
 )
+
+/** Genres offered for catalogs whose addon has no genre list. */
+internal fun standardDiscoverGenres(type: String): List<String> =
+    if (type == "series" || type == "tv") listOf(
+        "Action", "Adventure", "Animation", "Comedy", "Crime", "Documentary", "Drama", "Family",
+        "Fantasy", "Kids", "Mystery", "Reality", "Romance", "Sci-Fi", "Thriller", "War", "Western"
+    ) else listOf(
+        "Action", "Adventure", "Animation", "Comedy", "Crime", "Documentary", "Drama", "Family",
+        "Fantasy", "History", "Horror", "Music", "Mystery", "Romance", "Sci-Fi", "Thriller", "War", "Western"
+    )
+
+/** True when one of [itemGenres] is the picked [genre] (or a name for it, like "Science Fiction" for "Sci-Fi"). */
+internal fun matchesDiscoverGenre(itemGenres: List<String>, genre: String): Boolean {
+    val wanted = genre.trim().lowercase()
+    val names = when (wanted) {
+        "sci-fi" -> listOf("sci-fi", "science fiction", "scifi", "sci fi")
+        "kids" -> listOf("kids", "children")
+        "music" -> listOf("music", "musical")
+        "war" -> listOf("war")
+        else -> listOf(wanted)
+    }
+    return itemGenres.any { g ->
+        val have = g.trim().lowercase()
+        names.any { n -> have == n || have.split("&", "/", ",", " and ").any { it.trim() == n } }
+    }
+}

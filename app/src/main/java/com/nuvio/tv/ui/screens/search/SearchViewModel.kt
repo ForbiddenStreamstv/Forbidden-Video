@@ -103,6 +103,8 @@ class SearchViewModel @Inject constructor(
 
     private companion object {
         const val DISCOVER_INITIAL_LIMIT = 100
+        const val LOCAL_GENRE_MIN_RESULTS = 20
+        const val LOCAL_GENRE_MAX_EXTRA_PAGES = 5
         const val DISCOVER_SHOW_MORE_BATCH = 50
         const val SUGGESTION_DEBOUNCE_MS = 150L
 
@@ -944,6 +946,7 @@ class SearchViewModel @Inject constructor(
                         .firstOrNull { it.name.equals("genre", ignoreCase = true) }
                         ?.options
                         .orEmpty()
+                    val addonGenres = genres.isNotEmpty()
                     DiscoverCatalog(
                         key = catalogRowLegacyKey(addon.id, catalog.apiType, catalog.id),
                         addonId = addon.id,
@@ -952,9 +955,10 @@ class SearchViewModel @Inject constructor(
                         catalogId = catalog.id,
                         catalogName = catalog.name,
                         type = catalog.apiType,
-                        genres = genres,
+                        genres = if (addonGenres) genres else standardDiscoverGenres(catalog.apiType),
                         supportsSkip = catalog.supportsExtra("skip"),
-                        skipStep = catalog.skipStep()
+                        skipStep = catalog.skipStep(),
+                        addonFiltersGenre = addonGenres
                     )
                 }
         }
@@ -1078,6 +1082,8 @@ class SearchViewModel @Inject constructor(
         fetchDiscoverContent(reset = false)
     }
 
+    private var localGenreExtraPages = 0
+
     private fun fetchDiscoverContent(reset: Boolean) {
         discoverJob?.cancel()
         discoverJob = viewModelScope.launch {
@@ -1103,9 +1109,12 @@ class SearchViewModel @Inject constructor(
 
             val skip = if (reset) 0 else state.discoverNextSkip
             val visibleCountBeforeRequest = state.discoverResults.size
+            val pickedGenre = state.selectedDiscoverGenre?.takeIf { it.isNotBlank() }
             val extraArgs = buildMap<String, String> {
-                state.selectedDiscoverGenre?.takeIf { it.isNotBlank() }?.let { put("genre", it) }
+                if (selectedCatalog.addonFiltersGenre) pickedGenre?.let { put("genre", it) }
             }
+            // Addons without a genre filter: keep only titles listed under the picked genre.
+            val localGenre = pickedGenre?.takeUnless { selectedCatalog.addonFiltersGenre }
 
             catalogRepository.getCatalog(
                 addonBaseUrl = selectedCatalog.addonBaseUrl,
@@ -1123,7 +1132,10 @@ class SearchViewModel @Inject constructor(
                 if (_uiState.value.discoverLocation == DiscoverLocation.OFF) return@collect
                 when (result) {
                     is NetworkResult.Success -> {
-                        val incoming = result.data.items
+                        val incoming = result.data.items.let { items ->
+                            if (localGenre == null) items
+                            else items.filter { matchesDiscoverGenre(it.genres, localGenre) }
+                        }
                         val existing = if (reset) {
                             emptyList()
                         } else {
@@ -1132,7 +1144,7 @@ class SearchViewModel @Inject constructor(
                         val existingKeys = existing.asSequence()
                             .map { "${it.apiType}:${it.id}" }
                             .toSet()
-                        val hasNewUniqueIncoming = incoming.any { item ->
+                        val hasNewUniqueIncoming = result.data.items.any { item ->
                             "${item.apiType}:${item.id}" !in existingKeys
                         }
                         val merged = if (reset) incoming else (existing + incoming)
@@ -1166,6 +1178,16 @@ class SearchViewModel @Inject constructor(
                             )
                         }
                         revealBatchAfterNextDiscoverFetch = false
+                        // Filtering here can leave a page nearly empty: read a few more pages.
+                        if (reset) localGenreExtraPages = 0
+                        val after = _uiState.value
+                        if (localGenre != null && after.discoverHasMore &&
+                            after.discoverResults.size + after.pendingDiscoverResults.size < LOCAL_GENRE_MIN_RESULTS &&
+                            localGenreExtraPages < LOCAL_GENRE_MAX_EXTRA_PAGES
+                        ) {
+                            localGenreExtraPages++
+                            viewModelScope.launch { fetchDiscoverContent(reset = false) }
+                        }
                     }
                     is NetworkResult.Error -> {
                         revealBatchAfterNextDiscoverFetch = false

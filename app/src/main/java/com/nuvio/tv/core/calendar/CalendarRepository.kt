@@ -160,19 +160,23 @@ class CalendarRepository @Inject constructor(
         upcomingIds
     ) { sources, premieres, upcoming ->
         val siblings = watchProgressRepository.getShowIdSiblings()
+        // Forbidden Video: the calendar only shows shows saved in the Library, not ones that were
+        // just watched or are in Continue Watching.
         val followed = calendarTargets(
             sources.library,
-            sources.progress,
+            emptyList(),
             System.currentTimeMillis(),
             watchProgressRepository::isDroppedShow,
-            sources.watched,
-            sources.seeds,
+            emptyList(),
+            emptyList(),
             siblings,
             upcoming
         )
+        val libraryIds = sources.library.flatMapTo(HashSet()) { siblings[it.id].orEmpty() + it.id }
         val followedIds = followed.flatMapTo(HashSet()) { siblings[it.contentId].orEmpty() + it.contentId }
         followed + premieres.filter { premiere ->
-            (siblings[premiere.contentId].orEmpty() + premiere.contentId).none { it in followedIds }
+            val ids = siblings[premiere.contentId].orEmpty() + premiere.contentId
+            ids.none { it in followedIds } && ids.any { it in libraryIds }
         }
     }.distinctUntilChanged()
         .shareIn(scope, SharingStarted.WhileSubscribed(TARGETS_SHARE_TIMEOUT_MS), replay = 1)
