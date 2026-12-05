@@ -6,6 +6,8 @@
 //   GET  /api/addons                                 -> {addons:[{url,name}]}
 //   PUT  /api/addons    {addons:[{url,name}]}        (replaces the list, keeps order)
 //   POST /api/password  {current, next}              (change password)
+//   GET  /tmdb/3/...                                 TMDB for the TV app (Bearer token; the TMDB key
+//                                                    stays here as the TMDB_API_KEY secret)
 
 const ITERATIONS = 100000; // Workers' PBKDF2 maximum
 const SESSION_DAYS = 365;
@@ -14,8 +16,15 @@ const LOCK_AFTER = 8;
 const LOCK_MINUTES = 15;
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/tmdb/3/")) {
+      try {
+        return await tmdbProxy(request, env, ctx, url);
+      } catch (err) {
+        return json({ error: "TMDB lookup failed." }, 502);
+      }
+    }
     if (!url.pathname.startsWith("/api/")) {
       return env.ASSETS.fetch(request);
     }
@@ -142,6 +151,40 @@ async function putAddons(request, env) {
   });
   await env.DB.batch(stmts);
   return json({ ok: true, addons: clean });
+}
+
+// ---------- TMDB for the TV app ----------
+
+async function tmdbProxy(request, env, ctx, url) {
+  if (request.method !== "GET") return json({ error: "Not found" }, 404);
+  if (!env.TMDB_API_KEY) return json({ error: "TMDB is not set up on this website." }, 503);
+  const user = await authUser(request, env);
+  if (!user) return json({ error: "Please sign in again." }, 401);
+
+  const upstream = new URL("https://api.themoviedb.org" + url.pathname.slice("/tmdb".length));
+  for (const [k, v] of url.searchParams) {
+    if (k !== "api_key") upstream.searchParams.append(k, v);
+  }
+  upstream.searchParams.sort();
+
+  // Shared cache (no key or token in the cache key).
+  const cacheKey = new Request("https://tmdb-cache.forbidden.invalid" + upstream.pathname + upstream.search);
+  const cache = caches.default;
+  const hit = await cache.match(cacheKey);
+  if (hit) return hit;
+
+  upstream.searchParams.set("api_key", env.TMDB_API_KEY);
+  const r = await fetch(upstream.toString(), { headers: { Accept: "application/json" } });
+  const body = await r.text();
+  const res = new Response(body, {
+    status: r.status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": r.ok ? "public, max-age=86400" : "no-store",
+    },
+  });
+  if (r.ok) ctx.waitUntil(cache.put(cacheKey, res.clone()));
+  return res;
 }
 
 // ---------- helpers ----------
