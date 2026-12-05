@@ -750,7 +750,8 @@ fun ProfileSelectionScreen(
                     }
                 }
 
-                if (profiles.size > 1) {
+                // Forbidden Video: no Copy Settings — profiles always get the main profile's keys and setup.
+                if (false) {
                     Button(
                         onClick = {
                             longPressedProfile = null
@@ -1661,7 +1662,8 @@ internal fun CreateProfileOverlay(
                     )
 
                     val selectedCopySource = profiles.firstOrNull { it.id == selectedCopySourceId }
-                    OverlayButton(
+                    // Forbidden Video: new profiles always start from the main profile; no choice shown.
+                    if (false) OverlayButton(
                         text = if (selectedCopySource == null) {
                             stringResource(R.string.profile_copy_settings_create_fresh)
                         } else {

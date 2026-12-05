@@ -453,6 +453,28 @@ class ProfileSettingsSyncService @Inject constructor(
         return changed
     }
 
+    /**
+     * Forbidden Video: every profile uses the main profile's API keys. Copies each key the main
+     * profile has onto [targetProfileId], replacing what was there.
+     */
+    suspend fun copyApiKeysFromPrimary(targetProfileId: Int) {
+        if (targetProfileId == 1) return
+        runCatching {
+            credentialProfileSettingsKeys.forEach { (feature, keyNames) ->
+                val sourcePreferences = profileDataStoreFactory.get(1, feature).data.first()
+                profileDataStoreFactory.get(targetProfileId, feature).edit { targetPreferences ->
+                    keyNames.forEach { keyName ->
+                        val key = stringPreferencesKey(keyName)
+                        val sourceValue = sourcePreferences[key]?.trim().orEmpty()
+                        if (sourceValue.isNotEmpty() && targetPreferences[key] != sourceValue) {
+                            targetPreferences[key] = sourceValue
+                        }
+                    }
+                }
+            }
+        }.onFailure { Log.w(TAG, "Couldn't copy API keys to profile $targetProfileId", it) }
+    }
+
     private suspend fun copyProviderCredentialsLocally(sourceProfileId: Int, targetProfileId: Int) {
         credentialProfileSettingsKeys.forEach { (feature, keyNames) ->
             val sourcePreferences = profileDataStoreFactory.get(sourceProfileId, feature).data.first()

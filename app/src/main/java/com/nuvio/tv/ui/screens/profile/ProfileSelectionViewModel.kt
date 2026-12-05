@@ -184,6 +184,8 @@ class ProfileSelectionViewModel @Inject constructor(
                         )
                     }
                 }
+                // Every profile always uses the main profile's API keys.
+                profileSettingsSyncService.copyApiKeysFromPrimary(id)
                 profileManager.setActiveProfile(id)
                 onComplete()
             } catch (error: CancellationException) {
