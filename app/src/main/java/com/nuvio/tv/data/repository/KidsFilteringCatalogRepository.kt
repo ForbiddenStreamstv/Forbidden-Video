@@ -66,6 +66,7 @@ class KidsFilteringCatalogRepository @Inject constructor(
             kids.filter(page.items).forEach { kept["${it.apiType}:${it.id}"] = it }
             var extraPages = 0
             while (
+                kids.hasRatingSource &&
                 kept.size < TARGET_PER_PAGE &&
                 page.supportsSkip && page.hasMore && page.items.isNotEmpty() &&
                 extraPages < MAX_EXTRA_PAGES

@@ -94,7 +94,7 @@ private fun AgeList(currentAge: Int?, onPick: (Int?) -> Unit) {
     }
 
     Text(
-        "Choose the child's age. Only movies and shows rated for that age will show.",
+        "Choose the child's age. Only movies and shows rated for that age will show; unrated titles are hidden.",
         color = NuvioTheme.colors.TextSecondary,
         fontSize = 14.sp
     )

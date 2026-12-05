@@ -31,8 +31,7 @@ import javax.inject.Singleton
  *  17+         | everything            | everything
  *
  * Ratings come from the addon when it sends one, otherwise from IMDb through OMDb (built-in key),
- * cached on the TV for 30 days. When no rating can be found, family/kids genres are let through
- * (never horror, thriller, crime or war); anything else without a rating stays hidden.
+ * cached on the TV for 30 days. Titles whose rating can't be found are hidden.
  */
 @Singleton
 class KidsContentFilter @Inject constructor(
@@ -54,8 +53,8 @@ class KidsContentFilter @Inject constructor(
                 async {
                     val rating = ratingFor(item)
                     item.takeIf {
-                        if (rank(rating) == UNKNOWN) allowedByGenre(item.genres, maxTier)
-                        else isAllowed(rating, maxTier)
+                        // Strict: only titles whose rating is known and fits the age limit.
+                        isAllowed(rating, maxTier)
                     }
                 }
             }.awaitAll().filterNotNull()
@@ -103,7 +102,7 @@ class KidsContentFilter @Inject constructor(
         return saved
     }
 
-    private val hasRatingSource: Boolean
+    val hasRatingSource: Boolean
         get() = BuildConfig.TMDB_API_KEY.isNotBlank() || BuildConfig.OMDB_API_KEY.isNotBlank()
 
     private fun cacheKey(rawId: String): String? {
