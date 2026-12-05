@@ -39,9 +39,13 @@ class KidsFilteringCatalogRepository @Inject constructor(
         supportsSkip: Boolean,
         posterScreen: CustomPosterScreen,
     ): Flow<NetworkResult<CatalogRow>> {
+        // Our own website catalogs can do the age filtering themselves, so a kids profile gets
+        // whole pages of titles for its age instead of a page that is mostly filtered away.
+        val kidAge = kids.activeKidsProfile?.kidsAge
+        val args = if (kidAge != null && isSiteCatalog(addonBaseUrl)) extraArgs + ("age" to kidAge.toString()) else extraArgs
         fun load(atSkip: Int) = inner.getCatalog(
             addonBaseUrl, addonId, addonName, catalogId, catalogName, type,
-            atSkip, skipStep, extraArgs, supportsSkip, posterScreen
+            atSkip, skipStep, args, supportsSkip, posterScreen
         )
 
         if (kids.activeKidsProfile == null) {
@@ -83,8 +87,16 @@ class KidsFilteringCatalogRepository @Inject constructor(
         }
     }
 
+    private fun isSiteCatalog(addonBaseUrl: String): Boolean {
+        val site = com.nuvio.tv.BuildConfig.ACCOUNT_SITE_URL.trimEnd('/')
+        if (!site.startsWith("http")) return false
+        val host = runCatching { java.net.URI(addonBaseUrl).host }.getOrNull() ?: return false
+        val siteHost = runCatching { java.net.URI(site).host }.getOrNull() ?: return false
+        return (host == siteHost || host.endsWith("forbiddentv.com")) && addonBaseUrl.contains("/catalogs")
+    }
+
     private companion object {
         const val TARGET_PER_PAGE = 15
-        const val MAX_EXTRA_PAGES = 2
+        const val MAX_EXTRA_PAGES = 3
     }
 }

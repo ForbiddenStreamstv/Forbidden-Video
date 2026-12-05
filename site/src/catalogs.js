@@ -58,6 +58,16 @@ function genreNames(ids) {
   return names.length ? names : undefined;
 }
 
+// Kids profiles send their age; only titles rated for that age are listed (US ratings).
+const RATING_AGES = {
+  movie: { G: 0, PG: 8, "PG-13": 13, R: 17, "NC-17": 18 },
+  series: { "TV-Y": 0, "TV-G": 0, "TV-Y7": 7, "TV-PG": 8, "TV-14": 14, "TV-MA": 17 },
+};
+
+function ratingsForAge(type, age) {
+  return Object.entries(RATING_AGES[type]).filter(([, min]) => min <= age).map(([r]) => r);
+}
+
 const PAGE = 20;
 const IMG = "https://image.tmdb.org/t/p/";
 
@@ -119,9 +129,11 @@ export async function handleCatalogs(request, env, ctx, url) {
   const genreName = extra.get("genre") || "";
   const genreId = GENRES[type][genreName] || "";
   if (genreName && !genreId) return out({ metas: [] }, 3600);
+  const ageStr = extra.get("age");
+  const age = ageStr != null && /^\d{1,2}$/.test(ageStr) ? parseInt(ageStr, 10) : null;
 
   const cache = caches.default;
-  const cacheKey = new Request(`https://catalog-cache-v4.forbidden.invalid/${catalogId}/${genreId || "all"}/${page}`);
+  const cacheKey = new Request(`https://catalog-cache-v4.forbidden.invalid/${catalogId}/${genreId || "all"}/${age == null ? "any" : "age" + age}/${page}`);
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
 
@@ -136,6 +148,10 @@ export async function handleCatalogs(request, env, ctx, url) {
     page: String(page),
   };
   if (genreId) params.with_genres = genreId;
+  if (age != null) {
+    params.certification_country = "US";
+    params.certification = ratingsForAge(type, age).join("|");
+  }
   discover.search = new URLSearchParams(params).toString();
   const r = await fetch(discover.toString());
   if (!r.ok) return out({ metas: [] }, 60);
