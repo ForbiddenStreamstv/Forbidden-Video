@@ -64,8 +64,13 @@ class ProfileManager @Inject constructor(
 
     private fun withKidsBackup(list: List<UserProfile>): List<UserProfile> = list.map { p ->
         val key = "age_${p.id}"
-        if (p.id != 1 && p.kidsAge == null && kidsBackup.contains(key)) p.copy(kidsAge = kidsBackup.getInt(key, 0))
-        else p
+        val restored = if (p.id != 1 && p.kidsAge == null && kidsBackup.contains(key)) {
+            p.copy(kidsAge = kidsBackup.getInt(key, 0))
+        } else {
+            p
+        }
+        // Kids profiles always use the main profile's addons and plugins, however they were made.
+        if (restored.isKids) restored.copy(usesPrimaryAddons = true, usesPrimaryPlugins = true) else restored
     }
 
     val profiles: StateFlow<List<UserProfile>> = profileDataStore.profilesList
