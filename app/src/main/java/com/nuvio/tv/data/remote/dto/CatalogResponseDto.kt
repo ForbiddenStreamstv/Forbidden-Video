@@ -20,6 +20,7 @@ data class MetaPreviewDto(
     @Json(name = "description") val description: String? = null,
     @Json(name = "releaseInfo") val releaseInfo: String? = null,
     @Json(name = "imdbRating") val imdbRating: String? = null,
+    @Json(name = "certification") val certification: String? = null,
     @Json(name = "genres") val genres: List<String>? = null,
     @Json(name = "runtime") val runtime: String? = null,
     @Json(name = "status") val status: String? = null,

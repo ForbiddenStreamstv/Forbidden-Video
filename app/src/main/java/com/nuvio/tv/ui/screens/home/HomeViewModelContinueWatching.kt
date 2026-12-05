@@ -3537,6 +3537,9 @@ internal fun HomeViewModel.removeContinueWatchingPipeline(
                 }
             )
         }
+        // Removing a show must also stop "next episode" from bringing it straight back: its
+        // watched episodes are still in the history. Watching it again clears this dismissal.
+        runCatching { traktSettingsDataStore.addDismissedNextUpKey(nextUpDismissKey(contentId, season, episode)) }
         val targetSeason = if (isNextUp) season else null
         val targetEpisode = if (isNextUp) episode else null
         watchProgressRepository.removeProgress(

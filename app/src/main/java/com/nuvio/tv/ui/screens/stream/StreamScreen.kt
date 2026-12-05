@@ -498,6 +498,8 @@ fun StreamScreen(
                 RightStreamSection(
                     isLoading = uiState.isLoading,
                     resumeText = resumeText,
+                    autoSelectStream = viewModel.autoSelectStream.collectAsStateWithLifecycle().value,
+                    onToggleAutoSelect = { viewModel.setAutoSelectStream(!viewModel.autoSelectStream.value) },
                     error = uiState.error,
                     streams = uiState.filteredStreams,
                     availableAddons = uiState.availableAddons,
@@ -565,15 +567,6 @@ fun StreamScreen(
                         .fillMaxHeight()
                 )
             }
-            // Forbidden Video: auto-select stream switch.
-            val autoSelect by viewModel.autoSelectStream.collectAsStateWithLifecycle()
-            AutoSelectStreamSwitch(
-                checked = autoSelect,
-                onToggle = { viewModel.setAutoSelectStream(!autoSelect) },
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 48.dp, bottom = 32.dp)
-            )
         }
 
         RewatchPromptOverlay(
@@ -817,6 +810,8 @@ private fun LeftContentSection(
 private fun RightStreamSection(
     isLoading: Boolean,
     resumeText: String?,
+    autoSelectStream: Boolean = false,
+    onToggleAutoSelect: () -> Unit = {},
     error: String?,
     streams: List<Stream>,
     availableAddons: List<String>,
@@ -965,23 +960,34 @@ private fun RightStreamSection(
                     )
                     .padding(NuvioTheme.spacing.lg)
             ) {
-                resumeText?.let { text ->
-                    Box(
-                        modifier = Modifier
-                            .padding(bottom = NuvioTheme.spacing.sm)
-                            .height(36.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(NuvioTheme.colors.BackgroundCard)
-                            .border(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border, RoundedCornerShape(20.dp))
-                            .padding(horizontal = NuvioTheme.spacing.lg),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = text,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = NuvioTheme.colors.TextPrimary
-                        )
+                // Forbidden Video: Resume and the Auto-select stream switch share the top row.
+                Row(
+                    modifier = Modifier.padding(bottom = NuvioTheme.spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+                ) {
+                    resumeText?.let { text ->
+                        Box(
+                            modifier = Modifier
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(NuvioTheme.colors.BackgroundCard)
+                                .border(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border, RoundedCornerShape(20.dp))
+                                .padding(horizontal = NuvioTheme.spacing.lg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = text,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = NuvioTheme.colors.TextPrimary
+                            )
+                        }
                     }
+
+                    AutoSelectStreamSwitch(
+                        checked = autoSelectStream,
+                        onToggle = onToggleAutoSelect
+                    )
                 }
 
                 // Addon filter chips
