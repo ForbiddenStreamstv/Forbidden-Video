@@ -1750,7 +1750,7 @@
     <string name="library_delete_subtitle">Kjo heq listën dhe të gjithë artikujt e saj nga Trakt.</string>
     <string name="library_delete_confirm">Fshi</string>
     <string name="library_source_local">LOKAL</string>
-    <string name="library_source_nuvio">NUVIO</string>
+    <string name="library_source_nuvio">FORBIDDEN VIDEO</string>
     <string name="library_source_trakt">TRAKT</string>
     <string name="library_source_saved">Ruajtur</string>
     <string name="library_source_cloud">Cloud</string>

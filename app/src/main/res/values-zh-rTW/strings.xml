@@ -1998,7 +1998,7 @@
     <string name="library_delete_subtitle">這將從 Trakt 移除該清單及其所有項目。</string>
     <string name="library_delete_confirm">刪除</string>
     <string name="library_source_local">本地</string>
-    <string name="library_source_nuvio">NUVIO</string>
+    <string name="library_source_nuvio">FORBIDDEN VIDEO</string>
     <string name="library_source_trakt">TRAKT</string>
     <string name="library_source_saved">已儲存</string>
     <string name="library_source_cloud">雲端</string>

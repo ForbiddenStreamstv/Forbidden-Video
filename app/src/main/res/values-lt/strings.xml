@@ -2332,7 +2332,7 @@
     <string name="library_sort_released_asc">Išleidimo data ↑</string>
     <string name="library_error_sort_failed">Nepavyko įkelti rūšiavimo tvarkos. Rodoma teikėjo tvarka.</string>
     <string name="library_error_list_name_required">Būtinas sąrašo pavadinimas</string>
-    <string name="library_source_nuvio">NUVIO</string>
+    <string name="library_source_nuvio">FORBIDDEN VIDEO</string>
     <string name="library_source_trakt">TRAKT</string>
     <string name="library_source_saved">Išsaugota</string>
     <string name="library_source_cloud">Debesis</string>

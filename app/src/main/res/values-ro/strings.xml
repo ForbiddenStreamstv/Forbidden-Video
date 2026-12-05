@@ -2252,7 +2252,7 @@
     <string name="library_delete_subtitle">Aceasta elimină lista și toate elementele din ea de pe Trakt.</string>
     <string name="library_delete_confirm">Șterge</string>
     <string name="library_source_local">LOCAL</string>
-    <string name="library_source_nuvio">NUVIO</string>
+    <string name="library_source_nuvio">FORBIDDEN VIDEO</string>
     <string name="library_source_trakt">TRAKT</string>
     <string name="library_source_saved">Salvate</string>
     <string name="library_source_cloud">Cloud</string>

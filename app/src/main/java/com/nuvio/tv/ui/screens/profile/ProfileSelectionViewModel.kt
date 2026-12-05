@@ -274,6 +274,13 @@ class ProfileSelectionViewModel @Inject constructor(
         }
     }
 
+    fun moveProfile(id: Int, delta: Int) {
+        viewModelScope.launch {
+            profileManager.moveProfile(id, delta)
+            profileSyncService.pushToRemote()
+        }
+    }
+
     fun updateProfile(profile: UserProfile) {
         if (_isSaving.value) return
         viewModelScope.launch {

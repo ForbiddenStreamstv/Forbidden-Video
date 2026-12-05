@@ -1563,7 +1563,7 @@
     <string name="library_delete_subtitle">Ini menghapus daftar dan semua item daftar dari Trakt.</string>
     <string name="library_delete_confirm">Hapus</string>
     <string name="library_source_local">LOKAL</string>
-    <string name="library_source_nuvio">NUVIO</string>
+    <string name="library_source_nuvio">FORBIDDEN VIDEO</string>
     <string name="library_source_trakt">TRAKT</string>
     <string name="library_source_saved">Tersimpan</string>
     <string name="library_source_cloud">Cloud</string>

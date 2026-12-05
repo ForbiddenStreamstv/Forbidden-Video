@@ -1994,7 +1994,7 @@
     <string name="library_delete_subtitle">এটি Trakt থেকে লিস্ট এবং লিস্টের সমস্ত আইটেম মুছে ফেলবে।</string>
     <string name="library_delete_confirm">মুছুন</string>
     <string name="library_source_local">লোকাল</string>
-    <string name="library_source_nuvio">NUVIO</string>
+    <string name="library_source_nuvio">FORBIDDEN VIDEO</string>
     <string name="library_source_trakt">TRAKT</string>
     <string name="library_source_saved">সংরক্ষিত</string>
     <string name="library_source_cloud">ক্লাউড</string>

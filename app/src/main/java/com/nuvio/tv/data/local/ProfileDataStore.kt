@@ -111,6 +111,19 @@ class ProfileDataStore @Inject constructor(
         }
     }
 
+    /** Forbidden Video: moves a profile one place left (-1) or right (+1) on the profile screen. */
+    suspend fun moveProfile(id: Int, delta: Int) {
+        dataStore.edit { prefs ->
+            val current = parseProfiles(prefs[profilesJsonKey]).toMutableList()
+            val from = current.indexOfFirst { it.id == id }
+            val to = from + delta
+            if (from < 0 || to !in current.indices) return@edit
+            val moved = current.removeAt(from)
+            current.add(to, moved)
+            prefs[profilesJsonKey] = serializeProfiles(current)
+        }
+    }
+
     suspend fun deleteProfile(id: Int) {
         if (id == 1) return
         dataStore.edit { prefs ->

@@ -157,7 +157,16 @@ android {
         buildConfigField("String", "SIMKL_CLIENT_ID", buildConfigString(resolveProperty(devProperties, localProperties, "SIMKL_CLIENT_ID")))
         buildConfigField("String", "SIMKL_APP_NAME", buildConfigString(resolveProperty(devProperties, localProperties, "SIMKL_APP_NAME", "forbiddenvideo")))
         buildConfigField("String", "MDBLIST_CLIENT_ID", buildConfigString(resolveProperty(devProperties, localProperties, "MDBLIST_CLIENT_ID")))
-        buildConfigField("String", "TMDB_API_KEY", "\"${localProperties.getProperty("TMDB_API_KEY", "")}\"")
+        // Forbidden Video: without a TMDB key in the build, TMDB calls go through the account website,
+        // which holds the key as a Cloudflare secret (see site/src/worker.js, /tmdb/).
+        val fvSiteUrl = (project.findProperty("accountSiteUrl") as String?).orEmpty().trimEnd('/')
+        val fvTmdbKey = localProperties.getProperty("TMDB_API_KEY", "").ifBlank { if (fvSiteUrl.isNotBlank()) "via-site" else "" }
+        buildConfigField("String", "TMDB_API_KEY", "\"$fvTmdbKey\"")
+        buildConfigField(
+            "String",
+            "TMDB_BASE_URL",
+            "\"${if (fvTmdbKey == "via-site") "$fvSiteUrl/tmdb/3/" else "https://api.themoviedb.org/3/"}\""
+        )
         buildConfigField("String", "TV_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("TV_LOGIN_WEB_BASE_URL", "")}\"")
         buildConfigField("String", "DEVICE_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("DEVICE_LOGIN_WEB_BASE_URL", "")}\"")
         buildConfigField("boolean", "DOVI_NATIVE_ENABLED", enableDoviNative.toString())

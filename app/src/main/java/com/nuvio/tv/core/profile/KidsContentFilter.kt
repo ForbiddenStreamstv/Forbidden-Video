@@ -38,7 +38,11 @@ class KidsContentFilter @Inject constructor(
     @ApplicationContext context: Context,
     private val profileManager: ProfileManager,
 ) {
-    private val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .addInterceptor(com.nuvio.tv.core.fvaccount.SiteAuthInterceptor(context))
+        .build()
     private val memory = ConcurrentHashMap<String, String>()
     private val disk = context.getSharedPreferences("forbidden_kids_ratings", Context.MODE_PRIVATE)
     private val limit = Semaphore(6)
@@ -145,7 +149,7 @@ class KidsContentFilter @Inject constructor(
     /** US certification from TMDB. "" when TMDB has none. */
     private fun tmdbRating(id: String, type: String?): String? {
         val key = BuildConfig.TMDB_API_KEY
-        val base = "https://api.themoviedb.org/3"
+        val base = BuildConfig.TMDB_BASE_URL.trimEnd('/')
         var isTv = type.equals("series", true) || type.equals("tv", true)
         val tmdbId: Int = if (id.startsWith("tmdb:")) {
             id.removePrefix("tmdb:").toIntOrNull() ?: return ""

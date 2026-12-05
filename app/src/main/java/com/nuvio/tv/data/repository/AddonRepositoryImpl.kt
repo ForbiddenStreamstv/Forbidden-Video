@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.SharingStarted
@@ -293,7 +294,19 @@ class AddonRepositoryImpl(
         }
         .stateIn(syncScope, SharingStarted.Eagerly, emptyList<Addon>())
 
-    override fun getInstalledAddons(): Flow<List<Addon>> = installedAddonsFlow
+    // Forbidden Video: debrid stream addons (e.g. Torrentio with a debrid key) also publish a catalog
+    // of the files in that debrid cloud ("Premiumize", "TorBox" rows, type "other"). Those are hidden.
+    private fun withoutCloudFileCatalogs(addons: List<Addon>): List<Addon> = addons.map { addon ->
+        val kept = addon.catalogs.filterNot { it.apiType.equals("other", ignoreCase = true) }
+        if (kept.size == addon.catalogs.size) addon else addon.copy(catalogs = kept)
+    }
+
+    private val visibleAddonsFlow: kotlinx.coroutines.flow.StateFlow<List<Addon>> =
+        installedAddonsFlow
+            .map { withoutCloudFileCatalogs(it) }
+            .stateIn(syncScope, SharingStarted.Eagerly, withoutCloudFileCatalogs(installedAddonsFlow.value))
+
+    override fun getInstalledAddons(): Flow<List<Addon>> = visibleAddonsFlow
 
     override suspend fun fetchAddon(baseUrl: String): NetworkResult<Addon> {
         val cleanBaseUrl = canonicalizeUrl(baseUrl)

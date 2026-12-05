@@ -82,7 +82,8 @@ class CalendarViewModel @Inject constructor(
         val zone = ZoneId.systemDefault()
         val nowMs = System.currentTimeMillis()
         val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
-        val firstMonth = YearMonth.from(today).minusMonths(1)
+        // Forbidden Video: go back as far as you like.
+        val firstMonth = YearMonth.of(1900, 1)
         val horizon = today.plusDays(CALENDAR_FUTURE_DAYS)
         val allDays = buildCalendarDays(series, nowMs, zone, firstMonth.atDay(1), horizon, ::formatEpisodeAirDateLabel)
         val agendaStart = today.minusDays(CALENDAR_PAST_DAYS)

@@ -2068,7 +2068,7 @@
   <string name="library_delete_subtitle">Αυτό θα διαγράψει τη λίστα και όλα τα στοιχεία της από το Trakt.</string>
   <string name="library_delete_confirm">Διαγραφή</string>
   <string name="library_source_local">ΤΟΠΙΚΗ</string>
-  <string name="library_source_nuvio">NUVIO</string>
+  <string name="library_source_nuvio">FORBIDDEN VIDEO</string>
   <string name="library_source_trakt">TRAKT</string>
   <string name="library_source_saved">Αποθηκευμένα</string>
   <string name="library_source_cloud">Cloud</string>

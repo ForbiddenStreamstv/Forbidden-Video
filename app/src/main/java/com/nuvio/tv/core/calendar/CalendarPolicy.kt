@@ -9,8 +9,9 @@ import java.time.ZoneOffset
 private const val HOUR_MS = 3_600_000L
 private const val DAY_MS = 24 * HOUR_MS
 
-internal const val CALENDAR_MAX_EPISODES = 60
-internal const val CALENDAR_PAST_WINDOW_MS = 62 * DAY_MS
+internal const val CALENDAR_MAX_EPISODES = 2000
+// Forbidden Video: keep past episodes for the whole history (was 62 days).
+internal const val CALENDAR_PAST_WINDOW_MS = 365L * 100 * DAY_MS
 internal const val CALENDAR_STALE_MS = 60 * DAY_MS
 internal const val CALENDAR_AFTER_AIR_MS = 3 * HOUR_MS
 internal const val CALENDAR_MAX_WAIT_MS = 7 * DAY_MS

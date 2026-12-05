@@ -6,8 +6,11 @@
 //   GET  /api/addons                                 -> {addons:[{url,name}]}
 //   PUT  /api/addons    {addons:[{url,name}]}        (replaces the list, keeps order)
 //   POST /api/password  {current, next}              (change password)
+//   GET  /catalogs/manifest.json                     streaming-service catalogs addon (see catalogs.js)
 //   GET  /tmdb/3/...                                 TMDB for the TV app (Bearer token; the TMDB key
 //                                                    stays here as the TMDB_API_KEY secret)
+
+import { handleCatalogs } from "./catalogs.js";
 
 const ITERATIONS = 100000; // Workers' PBKDF2 maximum
 const SESSION_DAYS = 365;
@@ -18,6 +21,13 @@ const LOCK_MINUTES = 15;
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/catalogs/")) {
+      try {
+        return await handleCatalogs(request, env, ctx, url);
+      } catch (err) {
+        return json({ metas: [] }, 200);
+      }
+    }
     if (url.pathname.startsWith("/tmdb/3/")) {
       try {
         return await tmdbProxy(request, env, ctx, url);

@@ -166,10 +166,15 @@ class StreamRepositoryImpl @Inject constructor(
 
     /**
      * Forbidden Video: debrid comes through the stream addons on the website (their links carry the
-     * debrid key and return playable links). Torrent-only results can't play here, so they're hidden.
+     * debrid key and return playable links). Torrent-only results can't play here, so they're hidden,
+     * and so are results bigger than this TV can decode (e.g. 8K on a 4K box).
      */
     private fun withoutRawTorrents(groups: List<AddonStreams>): List<AddonStreams> =
-        groups.map { group -> group.copy(streams = group.streams.filterNot { it.isTorrent() }) }
+        groups.map { group ->
+            group.copy(streams = group.streams.filterNot {
+                it.isTorrent() || com.nuvio.tv.core.player.DeviceVideoSupport.isTooBigForThisTv(it)
+            })
+        }
             .filter { it.streams.isNotEmpty() }
     override suspend fun getCachedStreamsFromAllAddons(
         type: String,
@@ -777,7 +782,7 @@ class StreamRepositoryImpl @Inject constructor(
             is NetworkResult.Success -> {
                 val streams = result.data.streams?.map { 
                     it.toDomain(addonName, addonLogo) 
-                }?.filterNot { it.isTorrent() } ?: emptyList()
+                }?.filterNot { it.isTorrent() || com.nuvio.tv.core.player.DeviceVideoSupport.isTooBigForThisTv(it) } ?: emptyList()
                 Log.d(TAG, "Streams success addon=$addonName count=${streams.size} url=$streamUrl")
                 NetworkResult.Success(streams)
             }

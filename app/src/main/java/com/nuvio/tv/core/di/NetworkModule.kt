@@ -314,10 +314,19 @@ object NetworkModule {
     @Provides
     @Singleton
     @Named("tmdb")
-    fun provideTmdbRetrofit(okHttpClient: OkHttpClient, moshi: Moshi): Retrofit =
+    fun provideTmdbRetrofit(
+        okHttpClient: OkHttpClient,
+        moshi: Moshi,
+        @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context
+    ): Retrofit =
         Retrofit.Builder()
-            .baseUrl("https://api.themoviedb.org/3/")
-            .client(okHttpClient)
+            // Forbidden Video: the account website when the key lives there, else TMDB itself.
+            .baseUrl(com.nuvio.tv.BuildConfig.TMDB_BASE_URL)
+            .client(
+                okHttpClient.newBuilder()
+                    .addInterceptor(com.nuvio.tv.core.fvaccount.SiteAuthInterceptor(context))
+                    .build()
+            )
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
 

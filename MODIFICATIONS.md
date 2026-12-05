@@ -17,3 +17,7 @@ Forbidden Video is a modified version of [Nuvio TV](https://github.com/NuvioMedi
 - Left dock: Movies and TV Shows entries open Discover preset to that type (type dropdown removed); the profile sits at the bottom of the dock.
 - Accounts: username/password sign-in (`core/fvaccount/ForbiddenAccount`, Settings → Account) against the Forbidden Video website in `/site` (Cloudflare Worker + D1), which stores each account's addon list. Replaces the Nuvio account panel.
 - Debrid is configured inside the stream addons on the account website, not in the app: the Debrid settings page is hidden and torrent-only results (which the app can't play) are hidden from stream lists.
+- TMDB (age ratings, cast photos, title details) goes through the account website's `/tmdb/` route, which keeps the TMDB key as a Cloudflare secret and only answers signed-in accounts.
+- Built-in streaming-service catalogs (Netflix, Disney+, Prime Video, HBO Max, Hulu, Paramount+, Apple TV+, Peacock) served by the website at `/catalogs/manifest.json` and added automatically.
+- Streams this TV can't decode (e.g. 8K on a 4K box) are hidden; debrid-cloud file catalogs ("other" type) are hidden.
+- Calendar goes back without limit; profiles can be moved left/right; remaining "Nuvio" text replaced (license credit kept).

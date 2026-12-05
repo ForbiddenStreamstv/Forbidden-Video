@@ -149,8 +149,11 @@ class ForbiddenAccount @Inject constructor(
 
         // Written to the main profile's list directly: every profile uses it, and the normal
         // add/remove calls are ignored while a non-main profile is active.
-        addonPreferences.replaceMainProfileAddons(remoteUrls)
-        return "Addons synced (${remoteUrls.size})."
+        // Plus the website's own streaming-service catalogs (Netflix, Disney+, Paramount+ …), always.
+        val builtIn = "$siteUrl/catalogs/manifest.json"
+        val withBuiltIn = if (remoteUrls.any { key(it) == key(builtIn) }) remoteUrls else remoteUrls + builtIn
+        addonPreferences.replaceMainProfileAddons(withBuiltIn)
+        return "Addons synced (${withBuiltIn.size})."
     }
 
     private suspend fun call(method: String, path: String, body: String?, auth: Boolean): Result<JSONObject> =

@@ -717,6 +717,39 @@ fun ProfileSelectionScreen(
                     }
                 }
 
+                // Forbidden Video: reorder profiles on this screen.
+                val profileIndex = profiles.indexOfFirst { it.id == profile.id }
+                if (profileIndex > 0) {
+                    Button(
+                        onClick = {
+                            longPressedProfile = null
+                            viewModel.moveProfile(profile.id, -1)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.colors(
+                            containerColor = NuvioTheme.colors.BackgroundCard,
+                            contentColor = NuvioTheme.colors.TextPrimary
+                        )
+                    ) {
+                        Text("Move left")
+                    }
+                }
+                if (profileIndex >= 0 && profileIndex < profiles.lastIndex) {
+                    Button(
+                        onClick = {
+                            longPressedProfile = null
+                            viewModel.moveProfile(profile.id, 1)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.colors(
+                            containerColor = NuvioTheme.colors.BackgroundCard,
+                            contentColor = NuvioTheme.colors.TextPrimary
+                        )
+                    ) {
+                        Text("Move right")
+                    }
+                }
+
                 if (profiles.size > 1) {
                     Button(
                         onClick = {

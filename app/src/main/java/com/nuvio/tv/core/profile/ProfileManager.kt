@@ -163,6 +163,8 @@ class ProfileManager @Inject constructor(
         deleteProfileDataAsync(id)
     }
 
+    suspend fun moveProfile(id: Int, delta: Int) = profileDataStore.moveProfile(id, delta)
+
     suspend fun updateProfile(profile: UserProfile): Boolean {
         if (profiles.value.none { it.id == profile.id }) return false
         backupKidsAge(profile)
