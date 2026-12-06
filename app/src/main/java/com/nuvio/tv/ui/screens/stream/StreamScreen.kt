@@ -315,7 +315,7 @@ fun StreamScreen(
         onBackPress()
     }
 
-    // Auto-select waits 10 seconds with the list on screen, so a stream can still be picked by hand.
+    // Auto-select waits 5 seconds with the list on screen, so a stream can still be picked by hand.
     // Picking one, or turning the switch off, cancels the automatic pick.
     // Counted from when this screen opens.
     val autoPickDeadline = remember { System.currentTimeMillis() + AUTO_PICK_DELAY_MS }
@@ -1826,4 +1826,4 @@ private fun AutoSelectStreamSwitch(
     }
 }
 
-private const val AUTO_PICK_DELAY_MS = 10_000L
+private const val AUTO_PICK_DELAY_MS = 5_000L
