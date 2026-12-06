@@ -73,4 +73,11 @@ for (t, cid, name, g, age), n in sorted(results.items()):
     if 0 < n <= 5:
         print(f"{t:6} {name:28} {g or '(none)':12} age {age}: {n}")
 
+print("\n=== For KidsSiteCatalogs.EMPTY_FOR_AGES ===")
+for (t, cid, name, opts) in catalogs:
+    for g in opts:
+        ages = [a for a in AGES if results[(t, cid, name, g, a)] == 0]
+        if ages:
+            print(f'        "{cid}|{g}" to setOf({", ".join(map(str, ages))}),')
+
 json.dump({f"{t}|{cid}|{g}|{a}": n for (t, cid, name, g, a), n in results.items()}, open("kids_audit.json", "w"))

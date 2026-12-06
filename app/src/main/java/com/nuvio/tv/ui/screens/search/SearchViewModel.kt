@@ -59,6 +59,7 @@ class SearchViewModel @Inject constructor(
     private val watchedSeriesStateHolder: com.nuvio.tv.data.local.WatchedSeriesStateHolder,
     val posterOptions: com.nuvio.tv.ui.components.posteroptions.PosterOptionsController,
     private val serverCatalog: ServerCatalog,
+    private val kidsFilter: com.nuvio.tv.core.profile.KidsContentFilter,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -199,10 +200,15 @@ class SearchViewModel @Inject constructor(
         val cornerRadiusDp: Int
     )
 
+    /** The kids profile (and age) the discover genre lists were made for. */
+    private var discoverKidsKey: String? = null
+    private fun currentKidsKey(): String? = kidsFilter.activeKidsProfile?.let { "${it.id}:${it.kidsAge}" }
+
     fun ensureDiscoverLoaded(force: Boolean = false) {
         val state = _uiState.value
         if (!force && state.discoverLocation == DiscoverLocation.OFF) return
-        if (state.discoverInitialized || state.discoverLoading) return
+        if (state.discoverLoading) return
+        if (state.discoverInitialized && discoverKidsKey == currentKidsKey()) return
         viewModelScope.launch { loadDiscoverCatalogs() }
     }
 
@@ -927,6 +933,7 @@ class SearchViewModel @Inject constructor(
         addonRepository.getInstalledAddons().first().enabledAddons() + serverCatalog.searchAddons.first()
 
     private suspend fun loadDiscoverCatalogs() {
+        discoverKidsKey = currentKidsKey()
         _uiState.update { it.copy(discoverLoading = true) }
         val addons = try {
             searchAddons()
@@ -946,7 +953,22 @@ class SearchViewModel @Inject constructor(
                         .firstOrNull { it.name.equals("genre", ignoreCase = true) }
                         ?.options
                         .orEmpty()
-                    val addonGenres = genres.isNotEmpty()
+                    var addonGenres = genres.isNotEmpty()
+                    var shownGenres = if (addonGenres) genres else standardDiscoverGenres(catalog.apiType)
+                    // Kids profiles: only genres that have titles for the child's age. Other addons'
+                    // catalogs come from the website's kids lists, so they use its genres.
+                    val kidAge = kidsFilter.activeKidsProfile?.kidsAge
+                    if (kidAge != null && (catalog.apiType == "movie" || catalog.apiType == "series")) {
+                        if (com.nuvio.tv.data.repository.KidsSiteCatalogs.isSiteCatalog(addon.baseUrl)) {
+                            shownGenres = com.nuvio.tv.data.repository.KidsSiteCatalogs.genresForAge(catalog.id, shownGenres, kidAge)
+                        } else if (com.nuvio.tv.data.repository.KidsSiteCatalogs.siteCatalogsBaseUrl() != null) {
+                            val siteId = com.nuvio.tv.data.repository.KidsSiteCatalogs.kidsFallbackCatalogId(catalog.id, catalog.name, catalog.apiType)
+                            shownGenres = com.nuvio.tv.data.repository.KidsSiteCatalogs.genresForAge(
+                                siteId, com.nuvio.tv.data.repository.KidsSiteCatalogs.siteGenres(catalog.apiType), kidAge
+                            )
+                            addonGenres = true
+                        }
+                    }
                     DiscoverCatalog(
                         key = catalogRowLegacyKey(addon.id, catalog.apiType, catalog.id),
                         addonId = addon.id,
@@ -955,7 +977,7 @@ class SearchViewModel @Inject constructor(
                         catalogId = catalog.id,
                         catalogName = catalog.name,
                         type = catalog.apiType,
-                        genres = if (addonGenres) genres else standardDiscoverGenres(catalog.apiType),
+                        genres = shownGenres,
                         supportsSkip = catalog.supportsExtra("skip"),
                         skipStep = catalog.skipStep(),
                         addonFiltersGenre = addonGenres

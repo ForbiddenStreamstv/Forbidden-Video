@@ -44,18 +44,14 @@ class KidsFilteringCatalogRepository @Inject constructor(
         val kidAge = kids.activeKidsProfile?.kidsAge
         // Other addons' catalogs (Cinemeta and the like) are mostly grown-up titles, so a kids
         // profile gets the website's age-filtered popular / top-rated list in their place.
-        val site = com.nuvio.tv.BuildConfig.ACCOUNT_SITE_URL.trimEnd('/')
+        val siteBase = KidsSiteCatalogs.siteCatalogsBaseUrl()
         val replaceWithSite = kidAge != null &&
             !isSiteCatalog(addonBaseUrl) &&
-            site.startsWith("http") &&
+            siteBase != null &&
             (type == "movie" || type == "series") &&
             extraArgs.keys.none { it.equals("search", ignoreCase = true) }
-        val baseUrl = if (replaceWithSite) "$site/catalogs" else addonBaseUrl
-        val id = if (replaceWithSite) {
-            val label = "$catalogId $catalogName".lowercase()
-            val top = listOf("top", "featured", "rated", "best").any { it in label }
-            "fv-${if (top) "top" else "popular"}-$type"
-        } else catalogId
+        val baseUrl = if (replaceWithSite) siteBase!! else addonBaseUrl
+        val id = if (replaceWithSite) KidsSiteCatalogs.kidsFallbackCatalogId(catalogId, catalogName, type) else catalogId
         val step = if (replaceWithSite) SITE_PAGE else skipStep
         val args = if (kidAge != null && (replaceWithSite || isSiteCatalog(addonBaseUrl))) {
             extraArgs + ("age" to kidAge.toString())
@@ -110,13 +106,7 @@ class KidsFilteringCatalogRepository @Inject constructor(
         }
     }
 
-    private fun isSiteCatalog(addonBaseUrl: String): Boolean {
-        val site = com.nuvio.tv.BuildConfig.ACCOUNT_SITE_URL.trimEnd('/')
-        if (!site.startsWith("http")) return false
-        val host = runCatching { java.net.URI(addonBaseUrl).host }.getOrNull() ?: return false
-        val siteHost = runCatching { java.net.URI(site).host }.getOrNull() ?: return false
-        return (host == siteHost || host.endsWith("forbiddentv.com")) && addonBaseUrl.contains("/catalogs")
-    }
+    private fun isSiteCatalog(addonBaseUrl: String): Boolean = KidsSiteCatalogs.isSiteCatalog(addonBaseUrl)
 
     private companion object {
         const val TARGET_PER_PAGE = 15
