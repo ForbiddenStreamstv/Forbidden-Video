@@ -8,12 +8,14 @@
 //   POST /api/password  {current, next}              (change password)
 //   POST /api/ratings   {items:[{id,type}]}          age ratings for kids profiles (see ratings.js)
 //   /api/party/...                                   watch parties (see party.js)
+//   /api/backup, /api/backup/file                    profile backup for the TV app (see backup.js)
 //   GET  /catalogs/manifest.json                     streaming-service catalogs addon (see catalogs.js)
 //   GET  /tmdb/3/...                                 TMDB for the TV app (Bearer token; the TMDB key
 //                                                    stays here as the TMDB_API_KEY secret)
 
 import { handleCatalogs } from "./catalogs.js";
 import { handleRatings } from "./ratings.js";
+import { handleBackup } from "./backup.js";
 import { handleParty, PartyRoom, partyInvitePage } from "./party.js";
 
 export { PartyRoom };
@@ -65,6 +67,7 @@ async function route(request, env, path) {
   if (path === "/api/password" && m === "POST") return changePassword(request, env);
   if (path === "/api/ratings" && m === "POST") return handleRatings(request, env, authUser);
   if (path.startsWith("/api/party/")) return handleParty(request, env, new URL(request.url), authUser);
+  if (path === "/api/backup" || path === "/api/backup/file") return handleBackup(request, env, authUser);
   return json({ error: "Not found" }, 404);
 }
 

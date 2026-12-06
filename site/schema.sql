@@ -39,3 +39,13 @@ CREATE TABLE IF NOT EXISTS titles (
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (kind, tmdb_id)
 );
+
+-- Profile backup from the TV app (profiles, settings, library, watch progress), one row per store.
+CREATE TABLE IF NOT EXISTS backups (
+  user_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  hash TEXT NOT NULL,
+  data TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, name)
+);

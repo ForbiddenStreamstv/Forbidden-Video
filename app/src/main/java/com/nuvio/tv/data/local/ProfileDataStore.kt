@@ -16,6 +16,7 @@ import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -145,6 +146,15 @@ class ProfileDataStore @Inject constructor(
                 prefs[activeProfileIdKey] = 1
             }
         }
+    }
+
+    /** Forbidden Video profile backup: the saved profile list as JSON. */
+    suspend fun exportProfilesJson(): String =
+        dataStore.data.first()[profilesJsonKey] ?: serializeProfiles(listOf(defaultPrimaryProfile()))
+
+    /** Forbidden Video profile backup: replaces the profile list with one from the website. */
+    suspend fun importProfilesJson(json: String) {
+        replaceAllProfiles(parseProfiles(json))
     }
 
     suspend fun clearAll() {

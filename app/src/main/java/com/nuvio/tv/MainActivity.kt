@@ -341,6 +341,9 @@ open class MainActivity : ComponentActivity() {
     lateinit var forbiddenAccount: com.nuvio.tv.core.fvaccount.ForbiddenAccount
 
     @Inject
+    lateinit var profileBackup: com.nuvio.tv.core.fvaccount.ProfileBackup
+
+    @Inject
     lateinit var trackingAddonConsentController: TrackingAddonConsentController
 
     @Inject
@@ -1511,6 +1514,8 @@ open class MainActivity : ComponentActivity() {
     override fun onStop() {
         externalPlaybackTracker.onExternalPlayerCoveredApp()
         super.onStop()
+        // Forbidden Video: save profile changes to the account when the app goes to the background.
+        runCatching { profileBackup.requestSync() }
         startupSyncService.stopPeriodicSurfacePulls()
     }
 

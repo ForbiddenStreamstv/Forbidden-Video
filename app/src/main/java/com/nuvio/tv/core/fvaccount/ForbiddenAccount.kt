@@ -30,6 +30,7 @@ class ForbiddenAccount @Inject constructor(
     @ApplicationContext context: Context,
     private val addonRepository: AddonRepository,
     private val addonPreferences: com.nuvio.tv.data.local.AddonPreferences,
+    private val profileBackup: ProfileBackup,
 ) {
     data class State(
         val username: String? = null,
@@ -80,6 +81,9 @@ class ForbiddenAccount @Inject constructor(
         prefs.edit().putString(KEY_TOKEN, newToken).putString(KEY_USER, name).apply()
         _state.value = State(username = name, busy = true, message = null)
         val synced = syncAddons()
+        // Bring back this account's profiles and their data (Library, watch progress, settings …).
+        profileBackup.syncAfterSignIn()
+        profileBackup.start()
         _state.value = _state.value.copy(busy = false, message = synced)
         return true
     }
@@ -91,11 +95,15 @@ class ForbiddenAccount @Inject constructor(
 
     fun signOut() {
         val t = token
+        val u = prefs.getString(KEY_USER, null)
+        // Profiles stay on the account: save this TV's latest changes before signing out.
+        if (t != null && u != null && isConfigured) profileBackup.saveBeforeSignOut(t, u)
         prefs.edit().remove(KEY_TOKEN).remove(KEY_USER).apply()
         _state.value = State(message = "Signed out. Your addons stay on this TV.", skipped = true)
         if (t != null && isConfigured) {
             // Best effort: end the session on the website too.
             Thread {
+                runCatching { Thread.sleep(8000) } // let the profile backup finish first
                 runCatching {
                     http.newCall(
                         Request.Builder().url("$siteUrl/api/logout")
@@ -111,6 +119,7 @@ class ForbiddenAccount @Inject constructor(
     suspend fun syncIfSignedIn() {
         if (token == null || !isConfigured) return
         syncAddons()
+        profileBackup.start()
     }
 
     suspend fun syncNow() {
