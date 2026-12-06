@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: python3 tools/kids_audit.py https://forbiddentv.com
+      - run: python3 tools/kids_audit.py https://forbidden-video.forbiddenstreamtv.workers.dev
       - uses: actions/upload-artifact@v4
         with:
           name: kids-audit

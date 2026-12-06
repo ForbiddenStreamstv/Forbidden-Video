@@ -15,9 +15,12 @@ AGES = [5, 7, 10, 13, 14, 16]
 def get(url, tries=4):
     for i in range(tries):
         try:
-            with urllib.request.urlopen(url, timeout=60) as r:
+            req = urllib.request.Request(url, headers={"User-Agent": "ForbiddenVideo-audit/1.0", "Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=60) as r:
                 return json.load(r)
-        except Exception:
+        except Exception as e:
+            if i == tries - 1:
+                print(f"failed {url}: {e}", file=sys.stderr)
             time.sleep(2 + 3 * i)
     return None
 
