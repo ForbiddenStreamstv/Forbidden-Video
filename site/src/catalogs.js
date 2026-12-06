@@ -59,13 +59,40 @@ function genreNames(ids) {
 }
 
 // Kids profiles send their age; only titles rated for that age are listed (US ratings).
-const RATING_AGES = {
-  movie: { G: 0, PG: 8, "PG-13": 13, R: 17, "NC-17": 18 },
-  series: { "TV-Y": 0, "TV-G": 0, "TV-Y7": 7, "TV-PG": 8, "TV-14": 14, "TV-MA": 17 },
+// Must match KidsContentFilter.minimumAge() in the TV app.
+const RATING_AGE = {
+  G: 0, "TV-Y": 0, "TV-G": 0, "TV-Y7": 7, "TV-Y7-FV": 7, PG: 8, "TV-PG": 8,
+  "PG-13": 13, "TV-14": 14, R: 17, "TV-MA": 17, "NC-17": 18,
+};
+const TMDB_CERTS = {
+  movie: ["G", "PG", "PG-13", "R", "NC-17"],
+  series: ["TV-Y", "TV-G", "TV-Y7", "TV-PG", "TV-14", "TV-MA"],
 };
 
 function ratingsForAge(type, age) {
-  return Object.entries(RATING_AGES[type]).filter(([, min]) => min <= age).map(([r]) => r);
+  return TMDB_CERTS[type].filter((r) => RATING_AGE[r] <= age);
+}
+
+function allowedForAge(cert, age) {
+  const min = RATING_AGE[cert];
+  return min !== undefined && min <= age;
+}
+
+// Other names addons use for the same genres.
+const GENRE_ALIASES = {
+  "science fiction": "Sci-Fi", "sci-fi & fantasy": "Sci-Fi", scifi: "Sci-Fi", "sci fi": "Sci-Fi",
+  "action & adventure": "Action", "war & politics": "War", "reality-tv": "Reality", "reality tv": "Reality",
+  children: "Kids", "children's": "Kids", musical: "Music", "tv movie": "Family",
+};
+
+function genreIdFor(type, name) {
+  if (!name) return "";
+  const table = GENRES[type];
+  const lower = name.trim().toLowerCase();
+  let key = Object.keys(table).find((k) => k.toLowerCase() === lower) || GENRE_ALIASES[lower];
+  if (type === "movie" && key === "Kids") key = "Family";
+  if (type === "movie" && key === "Reality") key = "Documentary";
+  return (key && table[key]) || null;
 }
 
 const PAGE = 20;
@@ -129,27 +156,19 @@ export async function handleCatalogs(request, env, ctx, url) {
 
   const extra = new URLSearchParams(extraStr ? decodeURIComponent(extraStr) : "");
   const skip = Math.max(0, parseInt(extra.get("skip") || "0", 10) || 0);
-  const page = Math.floor(skip / PAGE) + 1;
   const genreName = extra.get("genre") || "";
-  const genreId = GENRES[type][genreName] || "";
-  if (genreName && !genreId) return out({ metas: [] }, 3600);
+  const genreId = genreIdFor(type, genreName);
+  if (genreId === null) return out({ metas: [] }, 3600);
   const ageStr = extra.get("age");
   const age = ageStr != null && /^\d{1,2}$/.test(ageStr) ? parseInt(ageStr, 10) : null;
 
-  const cache = caches.default;
-  const cacheKey = new Request(`https://catalog-cache-v5.forbidden.invalid/${catalogId}/${genreId || "all"}/${age == null ? "any" : "age" + age}/${page}`);
-  const hit = await cache.match(cacheKey);
-  if (hit) return hit;
-
   const kind = type === "movie" ? "movie" : "tv";
-  const discover = new URL(`https://api.themoviedb.org/3/discover/${kind}`);
   const params = {
     api_key: env.TMDB_API_KEY,
     sort_by: "popularity.desc",
     include_adult: "false",
     language: "en-US",
     ...source,
-    page: String(page),
   };
   if (genreId) params.with_genres = genreId;
   // Popular / top-rated lists for young kids: stick to kids, family and animated titles.
@@ -160,65 +179,147 @@ export async function handleCatalogs(request, env, ctx, url) {
     params.certification_country = "US";
     params.certification = ratingsForAge(type, age).join("|");
   }
-  discover.search = new URLSearchParams(params).toString();
-  const r = await fetch(discover.toString());
-  if (!r.ok) return out({ metas: [] }, 60);
-  const data = await r.json();
 
-  // One TMDB call per title gives both the IMDb id and the US age rating (cached for a week).
-  const metas = (await Promise.all((data.results || []).slice(0, PAGE).map(async (t) => {
-    const info = await titleInfo(env, ctx, kind, t.id);
-    if (!info || !info.imdb) return null;
-    return {
+  // The list is every TMDB result page in order, keeping only titles that have an IMDb id (and,
+  // for kids, a US rating allowed for their age). `skip` counts into that list, so paging stays
+  // right however many titles each TMDB page keeps. Each kept page is cached for 12 hours.
+  const job = { env, ctx, kind, type, age, budget: 44 };
+  const listKey = `${catalogId}/${genreId || "all"}/${age == null ? "any" : "age" + age}`;
+  const want = skip + PAGE;
+  const collected = [];
+  let complete = true;
+  for (let page = 1; page <= MAX_TMDB_PAGES && collected.length < want; page++) {
+    const kept = await keptPage(job, listKey, params, page);
+    if (kept === null) { complete = false; break; } // ran out of lookups for this request
+    collected.push(...kept.metas);
+    if (page >= kept.totalPages) break;
+  }
+  const metas = collected.slice(skip, want);
+  return out({ metas }, metas.length && complete ? 43200 : 300);
+}
+
+const MAX_TMDB_PAGES = 60;
+
+/** One TMDB result page with the titles to keep, or null when this request can't finish it. */
+async function keptPage(job, listKey, params, page) {
+  const cache = caches.default;
+  const key = new Request(`https://catalog-cache-v6.forbidden.invalid/${listKey}/${page}`);
+  if (job.budget-- <= 0) return null;
+  const hit = await cache.match(key);
+  if (hit) { try { return await hit.json(); } catch {} }
+
+  if (job.budget-- <= 0) return null;
+  const discover = new URL(`https://api.themoviedb.org/3/discover/${job.kind}`);
+  discover.search = new URLSearchParams({ ...params, page: String(page) }).toString();
+  const r = await fetch(discover.toString());
+  if (!r.ok) return null;
+  const data = await r.json();
+  const results = (data.results || []).slice(0, PAGE);
+  const totalPages = Math.min(data.total_pages || 0, 500);
+
+  const infos = await titleInfos(job, results.map((t) => t.id));
+  if (infos === null) return null;
+
+  const metas = [];
+  for (const t of results) {
+    const info = infos.get(t.id);
+    if (!info || !info.imdb) continue;
+    if (job.age != null && !allowedForAge(info.cert, job.age)) continue;
+    metas.push({
       id: info.imdb,
-      type,
+      type: job.type,
       name: t.title || t.name,
       poster: t.poster_path ? IMG + "w500" + t.poster_path : undefined,
       background: t.backdrop_path ? IMG + "w1280" + t.backdrop_path : undefined,
       description: t.overview || undefined,
       releaseInfo: (t.release_date || t.first_air_date || "").slice(0, 4) || undefined,
       genres: genreNames(t.genre_ids),
-      certification: info.cert === null ? undefined : info.cert,
-    };
-  }))).filter(Boolean);
-
-  // Save the ratings so kids profiles get them from /api/ratings without any TMDB lookups.
-  if (env.DB && metas.length) {
-    const now = Date.now();
-    const saves = metas.filter((x) => typeof x.certification === "string").map((x) => env.DB.prepare(
-      "INSERT INTO ratings (id, rating, updated_at) VALUES (?, ?, ?) " +
-      "ON CONFLICT(id) DO UPDATE SET rating = excluded.rating, updated_at = excluded.updated_at"
-    ).bind(x.id, x.certification, now));
-    if (saves.length) ctx.waitUntil(env.DB.batch(saves).catch(() => {}));
+      certification: info.cert || undefined,
+    });
   }
-
-  const res = out({ metas }, metas.length ? 43200 : 300);
-  if (metas.length) ctx.waitUntil(cache.put(cacheKey, res.clone()));
-  return res;
+  const kept = { metas, totalPages };
+  if (job.budget-- > 0) {
+    job.ctx.waitUntil(cache.put(key, new Response(JSON.stringify(kept), {
+      headers: { "Cache-Control": "public, max-age=43200" },
+    })));
+  }
+  return kept;
 }
 
-/** {imdb, cert}: cert is the US rating, "" when none exists, null when unknown. */
-async function titleInfo(env, ctx, kind, tmdbId) {
-  const cache = caches.default;
-  const key = new Request(`https://title-cache-v1.forbidden.invalid/${kind}/${tmdbId}`);
-  const hit = await cache.match(key);
-  if (hit) { try { return await hit.json(); } catch {} }
+const TITLE_KEEP_MS = 30 * 24 * 3600 * 1000;
+
+/** Map tmdbId -> {imdb, cert} from D1, looking up the missing ones on TMDB (null if out of budget). */
+async function titleInfos(job, ids) {
+  const { env, ctx, kind } = job;
+  const infos = new Map();
+  if (!ids.length) return infos;
+  if (env.DB) {
+    job.budget--;
+    try {
+      const rows = await env.DB.prepare(
+        `SELECT tmdb_id, imdb, cert, updated_at FROM titles WHERE kind = ? AND tmdb_id IN (${ids.map(() => "?").join(",")})`
+      ).bind(kind, ...ids).all();
+      const fresh = Date.now() - TITLE_KEEP_MS;
+      for (const row of rows.results || []) {
+        if (row.updated_at >= fresh) infos.set(row.tmdb_id, { imdb: row.imdb || null, cert: row.cert || "" });
+      }
+    } catch {}
+  }
+  const missing = ids.filter((id) => !infos.has(id));
+  if (missing.length > job.budget - 2) return null;
+  job.budget -= missing.length;
+  const found = (await Promise.all(missing.map((id) => lookupTitle(env, kind, id)))).map((info, i) => [missing[i], info]);
+  const saves = [];
+  const ratingSaves = [];
+  const now = Date.now();
+  for (const [id, info] of found) {
+    if (!info) continue;
+    infos.set(id, info);
+    if (env.DB) {
+      saves.push(env.DB.prepare(
+        "INSERT INTO titles (kind, tmdb_id, imdb, cert, updated_at) VALUES (?, ?, ?, ?, ?) " +
+        "ON CONFLICT(kind, tmdb_id) DO UPDATE SET imdb = excluded.imdb, cert = excluded.cert, updated_at = excluded.updated_at"
+      ).bind(kind, id, info.imdb, info.cert, now));
+      // Also answers /api/ratings for kids rows from other addons.
+      if (info.imdb) ratingSaves.push(env.DB.prepare(
+        "INSERT INTO ratings (id, rating, updated_at) VALUES (?, ?, ?) " +
+        "ON CONFLICT(id) DO UPDATE SET rating = excluded.rating, updated_at = excluded.updated_at"
+      ).bind(info.imdb, info.cert, now));
+    }
+  }
+  if (saves.length) {
+    job.budget--;
+    ctx.waitUntil(env.DB.batch([...saves, ...ratingSaves]).catch(() => {}));
+  }
+  return infos;
+}
+
+const MOVIE_RELEASE_ORDER = [3, 2, 4, 5, 6, 1]; // theatrical first
+
+/** {imdb, cert}: cert is the title's US rating the kids filter understands, or "" if none. */
+async function lookupTitle(env, kind, tmdbId) {
   const append = kind === "movie" ? "external_ids,release_dates" : "external_ids,content_ratings";
-  const r = await fetch(`https://api.themoviedb.org/3/${kind}/${tmdbId}?api_key=${env.TMDB_API_KEY}&append_to_response=${append}`);
-  if (!r.ok) return null;
-  const j = await r.json();
-  const imdb = (j.external_ids && j.external_ids.imdb_id) || j.imdb_id || "";
+  let j;
+  try {
+    const r = await fetch(`https://api.themoviedb.org/3/${kind}/${tmdbId}?api_key=${env.TMDB_API_KEY}&append_to_response=${append}`);
+    if (!r.ok) return null;
+    j = await r.json();
+  } catch { return null; }
+  const imdb = (j.external_ids && j.external_ids.imdb_id) || j.imdb_id || null;
   let cert = "";
   if (kind === "movie") {
     const us = ((j.release_dates && j.release_dates.results) || []).find((x) => x.iso_3166_1 === "US");
-    cert = (us && (us.release_dates || []).map((d) => d.certification).find((c) => c)) || "";
+    const dates = ((us && us.release_dates) || [])
+      .map((d) => ({ type: d.type, cert: (d.certification || "").trim().toUpperCase() }))
+      .filter((d) => RATING_AGE[d.cert] !== undefined)
+      .sort((a, b) => MOVIE_RELEASE_ORDER.indexOf(a.type) - MOVIE_RELEASE_ORDER.indexOf(b.type));
+    cert = dates.length ? dates[0].cert : "";
   } else {
     const us = ((j.content_ratings && j.content_ratings.results) || []).find((x) => x.iso_3166_1 === "US");
-    cert = (us && us.rating) || "";
+    const rating = ((us && us.rating) || "").trim().toUpperCase();
+    cert = RATING_AGE[rating] !== undefined ? rating : "";
   }
-  const info = { imdb: imdb || null, cert };
-  ctx.waitUntil(cache.put(key, new Response(JSON.stringify(info), { headers: { "Cache-Control": "public, max-age=604800" } })));
-  return info;
+  return { imdb, cert };
 }
 
 function out(data, maxAge, status = 200) {

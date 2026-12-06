@@ -29,3 +29,13 @@ CREATE TABLE IF NOT EXISTS ratings (
   rating TEXT NOT NULL,
   updated_at INTEGER NOT NULL
 );
+
+-- TMDB title -> IMDb id and US rating, used by the catalogs (kept 30 days).
+CREATE TABLE IF NOT EXISTS titles (
+  kind TEXT NOT NULL,
+  tmdb_id INTEGER NOT NULL,
+  imdb TEXT,
+  cert TEXT,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (kind, tmdb_id)
+);
