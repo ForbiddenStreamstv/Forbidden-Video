@@ -50,7 +50,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -1548,6 +1551,7 @@ internal fun CreateProfileOverlay(
     val avatarFocusRequester = remember { FocusRequester() }
     val kidsAgeFocusRequester = remember { FocusRequester() }
     val createFocusRequester = remember { FocusRequester() }
+    val createCancelFocusRequester = remember { FocusRequester() }
     var leftPanelFocusRequester by remember { mutableStateOf(nameFocusRequester) }
     var nameHint by remember { mutableStateOf(false) }
     // Forbidden Video: one place to create from, reachable by pressing down or "Done" on the keyboard.
@@ -1594,13 +1598,14 @@ internal fun CreateProfileOverlay(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .widthIn(max = ProfileSelectionSpacing.EditorPanelMaxWidth)
+                // Forbidden Video: the panel fills the TV screen with a small margin.
+                .fillMaxWidth(0.94f)
+                .fillMaxHeight(0.92f)
                 .clip(RoundedCornerShape(20.dp))
                 .background(NuvioTheme.colors.BackgroundElevated)
                 .border(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border, RoundedCornerShape(20.dp))
                 .pointerInput(Unit) { detectTapGestures { } }
-                .padding(NuvioTheme.spacing.xxl),
+                .padding(horizontal = NuvioTheme.spacing.xl, vertical = NuvioTheme.spacing.lg),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Header row: title left, create button right
@@ -1617,34 +1622,21 @@ internal fun CreateProfileOverlay(
                     fontSize = 26.sp,
                     fontWeight = FontWeight.Bold
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
-                    OverlayButton(
-                        text = stringResource(R.string.profile_cancel),
-                        isPrimary = false,
-                        enabled = !isCreating,
-                        onClick = onDismiss
-                    )
-                    OverlayButton(
-                        text = if (isCreating) stringResource(R.string.profile_creating)
-                               else stringResource(R.string.profile_create_btn),
-                        isPrimary = true,
-                        enabled = !isCreating,
-                        onClick = submit
-                    )
-                }
             }
 
-            Spacer(modifier = Modifier.height(NuvioTheme.spacing.xl))
+            Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 360.dp),
+                    .weight(1f),
                 verticalAlignment = Alignment.Top
             ) {
                 Column(
                     modifier = Modifier
                         .width(ProfileSelectionSpacing.EditorPreviewWidth)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
                         .padding(
                             start = NuvioTheme.spacing.xl,
                             top = NuvioTheme.spacing.md,
@@ -1749,6 +1741,21 @@ internal fun CreateProfileOverlay(
                             .focusRequester(createFocusRequester)
                             .focusProperties {
                                 up = kidsAgeFocusRequester
+                                down = createCancelFocusRequester
+                                if (avatarCatalog.isNotEmpty()) end = avatarFocusRequester
+                            }
+                    )
+
+                    OverlayButton(
+                        text = stringResource(R.string.profile_cancel),
+                        isPrimary = false,
+                        enabled = !isCreating,
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(createCancelFocusRequester)
+                            .focusProperties {
+                                up = createFocusRequester
                                 if (avatarCatalog.isNotEmpty()) end = avatarFocusRequester
                             }
                     )
@@ -1959,6 +1966,7 @@ internal fun EditProfileOverlay(
     }
     val nameFocusRequester = remember { FocusRequester() }
     val cancelFocusRequester = remember { FocusRequester() }
+    val saveFocusRequester = remember { FocusRequester() }
     val avatarFocusRequester = remember { FocusRequester() }
     var leftPanelFocusRequester by remember { mutableStateOf(nameFocusRequester) }
 
@@ -1993,13 +2001,14 @@ internal fun EditProfileOverlay(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .widthIn(max = ProfileSelectionSpacing.EditorPanelMaxWidth)
+                // Forbidden Video: the panel fills the TV screen with a small margin.
+                .fillMaxWidth(0.94f)
+                .fillMaxHeight(0.92f)
                 .clip(RoundedCornerShape(20.dp))
                 .background(NuvioTheme.colors.BackgroundElevated)
                 .border(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border, RoundedCornerShape(20.dp))
                 .pointerInput(Unit) { detectTapGestures { } }
-                .padding(NuvioTheme.spacing.xxl),
+                .padding(horizontal = NuvioTheme.spacing.xl, vertical = NuvioTheme.spacing.lg),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Header row: title left, save button right
@@ -2027,38 +2036,21 @@ internal fun EditProfileOverlay(
                         fontWeight = FontWeight.Black
                     )
                 }
-                OverlayButton(
-                    text = if (isSaving) stringResource(R.string.profile_saving)
-                           else stringResource(R.string.profile_save),
-                    isPrimary = true,
-                    enabled = profileName.isNotBlank() && !isSaving,
-                    onClick = {
-                        onSaveProfile(
-                            profile.copy(
-                                name = profileName,
-                                avatarColorHex = selectedColorHex,
-                                avatarId = selectedAvatarId,
-                                avatarUrl = if (hasChangedAvatarSelection) null else profile.avatarUrl,
-                                profileBackgroundId = selectedBackgroundId,
-                                profileBackgroundUrl = selectedBackgroundUrl,
-                                kidsAge = if (profile.isPrimary) null else kidsAge
-                            )
-                        )
-                    }
-                )
             }
 
-            Spacer(modifier = Modifier.height(NuvioTheme.spacing.xl))
+            Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 360.dp),
+                    .weight(1f),
                 verticalAlignment = Alignment.Top
             ) {
                 Column(
                     modifier = Modifier
                         .width(ProfileSelectionSpacing.EditorPreviewWidth)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
                         .padding(start = NuvioTheme.spacing.xl, top = NuvioTheme.spacing.xl + ProfileSelectionSpacing.EditorPreviewTopOffset, end = NuvioTheme.spacing.xl, bottom = NuvioTheme.spacing.xl),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -2086,6 +2078,7 @@ internal fun EditProfileOverlay(
                     ProfileNameField(
                         value = profileName,
                         onValueChange = { if (it.length <= 20) profileName = it },
+                        onDone = { runCatching { saveFocusRequester.requestFocus() } },
                         focusRequester = nameFocusRequester,
                         rightFocusRequester = avatarFocusRequester.takeIf {
                             selectedEditorTab == ProfileEditorTab.Avatar && avatarCatalog.isNotEmpty()
@@ -2112,8 +2105,43 @@ internal fun EditProfileOverlay(
                     }
 
                     OverlayButton(
-                        text = stringResource(R.string.profile_cancel),
+                        text = if (isSaving) stringResource(R.string.profile_saving)
+                               else stringResource(R.string.profile_save),
                         isPrimary = true,
+                        enabled = !isSaving,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(saveFocusRequester)
+                            .focusProperties {
+                                if (selectedEditorTab == ProfileEditorTab.Avatar && avatarCatalog.isNotEmpty()) {
+                                    end = avatarFocusRequester
+                                }
+                            }
+                            .onFocusChanged {
+                                if (it.isFocused) leftPanelFocusRequester = saveFocusRequester
+                            },
+                        onClick = {
+                            if (profileName.isBlank()) {
+                                runCatching { nameFocusRequester.requestFocus() }
+                            } else {
+                                onSaveProfile(
+                                    profile.copy(
+                                        name = profileName.trim(),
+                                        avatarColorHex = selectedColorHex,
+                                        avatarId = selectedAvatarId,
+                                        avatarUrl = if (hasChangedAvatarSelection) null else profile.avatarUrl,
+                                        profileBackgroundId = selectedBackgroundId,
+                                        profileBackgroundUrl = selectedBackgroundUrl,
+                                        kidsAge = if (profile.isPrimary) null else kidsAge
+                                    )
+                                )
+                            }
+                        }
+                    )
+
+                    OverlayButton(
+                        text = stringResource(R.string.profile_cancel),
+                        isPrimary = false,
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(cancelFocusRequester)
@@ -2822,11 +2850,11 @@ private fun OverlayButton(
     val interactionSource = remember { MutableInteractionSource() }
 
     val bgColor by animateColorAsState(
+        // Forbidden Video: only the button the remote is on is bright, so it's clear what OK presses.
         targetValue = when {
             !enabled -> Color.White.copy(alpha = 0.04f)
-            isPrimary && isFocused -> NuvioTheme.colors.SecondaryVariant
-            isPrimary -> NuvioTheme.colors.Secondary
-            isFocused -> NuvioTheme.colors.FocusBackground
+            isFocused -> Color.White
+            isPrimary -> NuvioTheme.colors.Secondary.copy(alpha = 0.28f)
             else -> Color.White.copy(alpha = 0.06f)
         },
         animationSpec = tween(120),
@@ -2849,9 +2877,7 @@ private fun OverlayButton(
     )
     val textColor = when {
         !enabled -> NuvioTheme.colors.TextSecondary
-        isPrimary && isFocused -> NuvioTheme.colors.OnSecondaryVariant
-        isFocused -> NuvioTheme.colors.FocusContent
-        isPrimary -> NuvioTheme.colors.OnSecondary
+        isFocused -> Color.Black
         else -> NuvioTheme.colors.TextPrimary
     }
 
