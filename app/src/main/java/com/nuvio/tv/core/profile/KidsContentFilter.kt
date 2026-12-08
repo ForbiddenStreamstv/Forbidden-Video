@@ -26,11 +26,14 @@ import javax.inject.Singleton
 /**
  * Forbidden Video kids profiles: hides titles rated above the child's age.
  *
- *  Child's age | Allowed movie ratings | Allowed TV ratings
- *  under 7     | G                     | TV-Y, TV-G
- *  7 – 12      | + PG                  | + TV-Y7, TV-Y7-FV, TV-PG
- *  13 – 16     | + PG-13               | + TV-14
- *  17+         | everything            | everything
+ *  Age group        | Allowed movie ratings | Allowed TV ratings
+ *  Ages 0–4         | G                     | TV-Y
+ *  Ages 4–6         | G                     | TV-Y, TV-G
+ *  Ages 6–9         | G, PG                 | TV-Y, TV-G, TV-Y7
+ *  Tweens (10–12)   | G, PG, PG-13          | TV-Y, TV-G, TV-Y7, TV-PG
+ *
+ * A profile's saved age is always treated as its group ([maxTierForAge]); the website's
+ * catalogs (site/src/catalogs.js RATING_AGE) use the same table.
  *
  * Ratings come from the addon when it sends one, otherwise from IMDb through OMDb (built-in key),
  * cached on the TV for 30 days. Titles whose rating can't be found are hidden.
@@ -249,11 +252,10 @@ class KidsContentFilter @Inject constructor(
         fun minimumAge(rated: String?): Int? {
             val r = rated?.trim()?.uppercase()?.replace(' ', '-') ?: return null
             return when (r) {
-                "G", "TV-Y", "TV-G", "U", "E", "0", "0+", "ALL" -> 0
-                "TV-Y7", "TV-Y7-FV", "7", "7+" -> 7
-                "PG", "TV-PG", "GP", "APPROVED", "PASSED" -> 8
-                "12", "12A", "12+" -> 12
-                "PG-13", "13", "13+" -> 13
+                "G", "TV-Y", "U", "E", "0", "0+", "ALL" -> 0
+                "TV-G" -> 4
+                "TV-Y7", "TV-Y7-FV", "7", "7+", "PG", "GP", "APPROVED", "PASSED" -> 6
+                "TV-PG", "PG-13", "12", "12A", "12+", "13", "13+" -> 10
                 "TV-14", "M" -> 14
                 "15" -> 15
                 "16", "16+" -> 16
@@ -263,8 +265,26 @@ class KidsContentFilter @Inject constructor(
             }
         }
 
-        /** Kept for callers: the "limit" is now simply the child's age. */
-        fun maxTierForAge(age: Int): Int = age
+        /** The age groups a kids profile can have: saved age -> label. */
+        val AgeGroups: List<Pair<Int, String>> = listOf(
+            3 to "Ages 0–4",
+            5 to "Ages 4–6",
+            8 to "Ages 6–9",
+            11 to "Tweens (10–12)",
+        )
+
+        /** Any saved age -> its group's age (older profiles may have other numbers saved). */
+        fun maxTierForAge(age: Int): Int = when {
+            age <= 3 -> 3
+            age <= 5 -> 5
+            age <= 9 -> 8
+            else -> 11
+        }
+
+        fun groupLabel(age: Int): String {
+            val g = maxTierForAge(age)
+            return AgeGroups.first { it.first == g }.second
+        }
 
         fun isAllowed(rated: String?, maxTier: Int): Boolean {
             val min = minimumAge(rated) ?: return false
@@ -283,16 +303,14 @@ class KidsContentFilter @Inject constructor(
             return maxTier >= 1 && g.any { it == "animation" }
         }
 
-        fun describe(age: Int): String = when {
-            age < 7 -> "G, TV-Y, TV-G"
-            age < 8 -> "G, TV-Y, TV-G, TV-Y7"
-            age < 13 -> "up to PG and TV-PG"
-            age < 14 -> "up to PG-13 (not TV-14)"
-            age < 17 -> "up to PG-13 and TV-14"
-            else -> "all ratings"
+        fun describe(age: Int): String = when (maxTierForAge(age)) {
+            3 -> "G, TV-Y"
+            5 -> "G, TV-Y, TV-G"
+            8 -> "G, PG, TV-Y, TV-G, TV-Y7"
+            else -> "up to PG-13 and TV-PG"
         }
 
-        /** Ages offered in the profile menu. Null = adult profile. */
-        val AgeChoices: List<Int?> = listOf<Int?>(null) + (3..17).toList()
+        /** Choices offered in the profile menu. Null = adult profile. */
+        val AgeChoices: List<Int?> = listOf<Int?>(null) + AgeGroups.map { it.first }
     }
 }

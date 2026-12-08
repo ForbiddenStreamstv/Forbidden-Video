@@ -41,7 +41,7 @@ class KidsFilteringCatalogRepository @Inject constructor(
     ): Flow<NetworkResult<CatalogRow>> {
         // Our own website catalogs can do the age filtering themselves, so a kids profile gets
         // whole pages of titles for its age instead of a page that is mostly filtered away.
-        val kidAge = kids.activeKidsProfile?.kidsAge
+        val kidAge = kids.activeKidsProfile?.kidsAge?.let { com.nuvio.tv.core.profile.KidsContentFilter.maxTierForAge(it) }
         // Other addons' catalogs (Cinemeta and the like) are mostly grown-up titles, so a kids
         // profile gets the website's age-filtered popular / top-rated list in their place.
         val siteBase = KidsSiteCatalogs.siteCatalogsBaseUrl()

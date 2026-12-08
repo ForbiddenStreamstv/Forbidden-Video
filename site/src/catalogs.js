@@ -18,15 +18,11 @@ const SERVICES = [
 // Kids networks and studios. TV shows come from the channel that aired them (TMDB network id),
 // movies from the studio that made them (TMDB company id).
 const KIDS = [
-  { id: "nickelodeon", name: "Nickelodeon", series: { with_networks: "13" }, movie: { with_companies: "2348" } },
   { id: "nickjr", name: "Nick Jr.", series: { with_networks: "35" } },
   { id: "disneychannel", name: "Disney Channel", series: { with_networks: "54" } },
   { id: "disneyjunior", name: "Disney Junior", series: { with_networks: "281" } },
   { id: "disneyxd", name: "Disney XD", series: { with_networks: "44" } },
   { id: "cartoonnetwork", name: "Cartoon Network", series: { with_networks: "56" } },
-  { id: "disneymovies", name: "Disney Movies", movie: { with_companies: "2" } },
-  { id: "pixar", name: "Pixar", movie: { with_companies: "3" } },
-  { id: "dreamworks", name: "DreamWorks Animation", movie: { with_companies: "521" }, series: { with_companies: "42141" } },
 ];
 
 // Genre names shown in the app's genre drop-down -> TMDB genre ids for each type.
@@ -58,12 +54,21 @@ function genreNames(ids) {
   return names.length ? names : undefined;
 }
 
-// Kids profiles send their age; only titles rated for that age are listed (US ratings).
-// Must match KidsContentFilter.minimumAge() in the TV app.
+// Kids profiles send their age group; only titles rated for it are listed (US ratings).
+// Must match KidsContentFilter (minimumAge / maxTierForAge) in the TV app:
+//   0-4 (3): G, TV-Y   4-6 (5): + TV-G   6-9 (8): + PG, TV-Y7   tweens (11): + PG-13, TV-PG
 const RATING_AGE = {
-  G: 0, "TV-Y": 0, "TV-G": 0, "TV-Y7": 7, "TV-Y7-FV": 7, PG: 8, "TV-PG": 8,
-  "PG-13": 13, "TV-14": 14, R: 17, "TV-MA": 17, "NC-17": 18,
+  G: 0, "TV-Y": 0, "TV-G": 4, "TV-Y7": 6, "TV-Y7-FV": 6, PG: 6, "TV-PG": 10,
+  "PG-13": 10, "TV-14": 14, R: 17, "TV-MA": 17, "NC-17": 18,
 };
+
+/** Any age -> its group (older app versions send other numbers). */
+function ageGroup(age) {
+  if (age <= 3) return 3;
+  if (age <= 5) return 5;
+  if (age <= 9) return 8;
+  return 11;
+}
 const TMDB_CERTS = {
   movie: ["G", "PG", "PG-13", "R", "NC-17"],
   series: ["TV-Y", "TV-G", "TV-Y7", "TV-PG", "TV-14", "TV-MA"],
@@ -160,7 +165,7 @@ export async function handleCatalogs(request, env, ctx, url) {
   const genreId = genreIdFor(type, genreName);
   if (genreId === null) return out({ metas: [] }, 3600);
   const ageStr = extra.get("age");
-  const age = ageStr != null && /^\d{1,2}$/.test(ageStr) ? parseInt(ageStr, 10) : null;
+  const age = ageStr != null && /^\d{1,2}$/.test(ageStr) ? ageGroup(parseInt(ageStr, 10)) : null;
 
   const kind = type === "movie" ? "movie" : "tv";
   const params = {
@@ -203,7 +208,7 @@ const MAX_TMDB_PAGES = 60;
 /** One TMDB result page with the titles to keep, or null when this request can't finish it. */
 async function keptPage(job, listKey, params, page) {
   const cache = caches.default;
-  const key = new Request(`https://catalog-cache-v6.forbidden.invalid/${listKey}/${page}`);
+  const key = new Request(`https://catalog-cache-v7.forbidden.invalid/${listKey}/${page}`);
   if (job.budget-- <= 0) return null;
   const hit = await cache.match(key);
   if (hit) { try { return await hit.json(); } catch {} }

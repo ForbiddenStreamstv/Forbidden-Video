@@ -35,7 +35,7 @@ import com.nuvio.tv.core.profile.KidsContentFilter
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 /**
- * Forbidden Video: pick a kids profile's age from a simple list (Off, 3 … 17).
+ * Forbidden Video: pick a kids profile's age group (Off, 0–4, 4–6, 6–9, tweens).
  * If the main profile has a PIN, it is entered first with on-screen number buttons
  * (works with any TV remote), so a child can't change their own limits.
  */
@@ -84,7 +84,7 @@ fun KidsAgeDialog(
 @Composable
 private fun AgeList(currentAge: Int?, onPick: (Int?) -> Unit) {
     val choices = KidsContentFilter.AgeChoices
-    val selectedIndex = choices.indexOf(currentAge).coerceAtLeast(0)
+    val selectedIndex = choices.indexOf(currentAge?.let { KidsContentFilter.maxTierForAge(it) }).coerceAtLeast(0)
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (selectedIndex - 2).coerceAtLeast(0))
     val selectedFocus = remember { FocusRequester() }
 
@@ -94,7 +94,7 @@ private fun AgeList(currentAge: Int?, onPick: (Int?) -> Unit) {
     }
 
     Text(
-        "Choose the child's age. Only movies and shows rated for that age will show; unrated titles are hidden.",
+        "Choose the child's age group. Only movies and shows rated for that group will show; unrated titles are hidden.",
         color = NuvioTheme.colors.TextSecondary,
         fontSize = 14.sp
     )
@@ -122,7 +122,7 @@ private fun AgeList(currentAge: Int?, onPick: (Int?) -> Unit) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(if (age == null) "Off (adult)" else "Age $age", fontWeight = FontWeight.SemiBold)
+                    Text(if (age == null) "Off (adult)" else KidsContentFilter.groupLabel(age), fontWeight = FontWeight.SemiBold)
                     Text(
                         if (age == null) "Everything" else KidsContentFilter.describe(age),
                         fontSize = 12.sp

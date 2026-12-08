@@ -957,7 +957,7 @@ class SearchViewModel @Inject constructor(
                     var shownGenres = if (addonGenres) genres else standardDiscoverGenres(catalog.apiType)
                     // Kids profiles: only genres that have titles for the child's age. Other addons'
                     // catalogs come from the website's kids lists, so they use its genres.
-                    val kidAge = kidsFilter.activeKidsProfile?.kidsAge
+                    val kidAge = kidsFilter.activeKidsProfile?.kidsAge?.let { com.nuvio.tv.core.profile.KidsContentFilter.maxTierForAge(it) }
                     if (kidAge != null && (catalog.apiType == "movie" || catalog.apiType == "series")) {
                         if (com.nuvio.tv.data.repository.KidsSiteCatalogs.isSiteCatalog(addon.baseUrl)) {
                             shownGenres = com.nuvio.tv.data.repository.KidsSiteCatalogs.genresForAge(catalog.id, shownGenres, kidAge)

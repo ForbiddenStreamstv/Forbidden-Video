@@ -727,7 +727,7 @@ fun ProfileSelectionScreen(
                             contentColor = NuvioTheme.colors.TextPrimary
                         )
                     ) {
-                        Text(if (profile.isKids) "Kids profile · age ${profile.kidsAge}" else "Make kids profile")
+                        Text(if (profile.isKids) "Kids profile · ${com.nuvio.tv.core.profile.KidsContentFilter.groupLabel(profile.kidsAge ?: 3)}" else "Make kids profile")
                     }
                 }
 
@@ -2943,7 +2943,7 @@ private fun KidsAgeButton(
 ) {
     var showDialog by remember { mutableStateOf(false) }
     OverlayButton(
-        text = if (kidsAge == null) "Kids profile: Off" else "Kids profile: age $kidsAge",
+        text = if (kidsAge == null) "Kids profile: Off" else "Kids profile: ${com.nuvio.tv.core.profile.KidsContentFilter.groupLabel(kidsAge)}",
         isPrimary = false,
         enabled = enabled,
         modifier = modifier,
