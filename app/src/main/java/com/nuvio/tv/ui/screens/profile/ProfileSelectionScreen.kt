@@ -1535,7 +1535,26 @@ internal fun CreateProfileOverlay(
     val nameFocusRequester = remember { FocusRequester() }
     val settingsFocusRequester = remember { FocusRequester() }
     val avatarFocusRequester = remember { FocusRequester() }
+    val kidsAgeFocusRequester = remember { FocusRequester() }
+    val createFocusRequester = remember { FocusRequester() }
     var leftPanelFocusRequester by remember { mutableStateOf(nameFocusRequester) }
+    var nameHint by remember { mutableStateOf(false) }
+    // Forbidden Video: one place to create from, reachable by pressing down or "Done" on the keyboard.
+    val submit: () -> Unit = {
+        if (profileName.isBlank()) {
+            nameHint = true
+            runCatching { nameFocusRequester.requestFocus() }
+        } else if (!isCreating) {
+            onCreateProfile(
+                profileName,
+                selectedColorHex,
+                selectedAvatarId,
+                selectedCopySourceId,
+                copyProviderCredentials,
+                kidsAge
+            )
+        }
+    }
 
     LaunchedEffect(Unit) {
         repeat(2) { withFrameNanos { } }
@@ -1598,17 +1617,8 @@ internal fun CreateProfileOverlay(
                         text = if (isCreating) stringResource(R.string.profile_creating)
                                else stringResource(R.string.profile_create_btn),
                         isPrimary = true,
-                        enabled = profileName.isNotBlank() && !isCreating,
-                        onClick = {
-                            onCreateProfile(
-                                profileName,
-                                selectedColorHex,
-                                selectedAvatarId,
-                                selectedCopySourceId,
-                                copyProviderCredentials,
-                                kidsAge
-                            )
-                        }
+                        enabled = !isCreating,
+                        onClick = submit
                     )
                 }
             }
@@ -1655,11 +1665,27 @@ internal fun CreateProfileOverlay(
 
                     ProfileNameField(
                         value = profileName,
-                        onValueChange = { if (it.length <= 20) profileName = it },
+                        onValueChange = {
+                            if (it.length <= 20) profileName = it
+                            if (it.isNotBlank()) nameHint = false
+                        },
                         focusRequester = nameFocusRequester,
                         rightFocusRequester = avatarFocusRequester.takeIf { avatarCatalog.isNotEmpty() },
+                        downFocusRequester = kidsAgeFocusRequester,
+                        onDone = {
+                            if (profileName.isNotBlank()) runCatching { createFocusRequester.requestFocus() }
+                            else runCatching { kidsAgeFocusRequester.requestFocus() }
+                        },
                         onFocused = { leftPanelFocusRequester = nameFocusRequester }
                     )
+
+                    if (nameHint) {
+                        Text(
+                            text = "Type a name first",
+                            color = NuvioTheme.colors.TextSecondary,
+                            fontSize = 14.sp
+                        )
+                    }
 
                     val selectedCopySource = profiles.firstOrNull { it.id == selectedCopySourceId }
                     // Forbidden Video: new profiles always start from the main profile; no choice shown.
@@ -1693,7 +1719,25 @@ internal fun CreateProfileOverlay(
                         onChange = { kidsAge = it },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .focusRequester(kidsAgeFocusRequester)
                             .focusProperties {
+                                up = nameFocusRequester
+                                down = createFocusRequester
+                                if (avatarCatalog.isNotEmpty()) end = avatarFocusRequester
+                            }
+                    )
+
+                    OverlayButton(
+                        text = if (isCreating) stringResource(R.string.profile_creating)
+                               else stringResource(R.string.profile_create_btn),
+                        isPrimary = true,
+                        enabled = !isCreating,
+                        onClick = submit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(createFocusRequester)
+                            .focusProperties {
+                                up = kidsAgeFocusRequester
                                 if (avatarCatalog.isNotEmpty()) end = avatarFocusRequester
                             }
                     )
@@ -2671,6 +2715,8 @@ private fun ProfileNameField(
     onValueChange: (String) -> Unit,
     focusRequester: FocusRequester,
     rightFocusRequester: FocusRequester? = null,
+    downFocusRequester: FocusRequester? = null,
+    onDone: (() -> Unit)? = null,
     onFocused: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -2730,6 +2776,7 @@ private fun ProfileNameField(
                 .focusRequester(focusRequester)
                 .focusProperties {
                     if (rightFocusRequester != null) end = rightFocusRequester
+                    if (downFocusRequester != null) down = downFocusRequester
                 }
                 .onFocusChanged {
                     isFocused = it.isFocused
@@ -2744,7 +2791,7 @@ private fun ProfileNameField(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(
                 onDone = {
-                    focusManager.moveFocus(FocusDirection.Down)
+                    if (onDone != null) onDone() else focusManager.moveFocus(FocusDirection.Down)
                 }
             ),
             cursorBrush = NuvioTheme.focusRing.brush()
