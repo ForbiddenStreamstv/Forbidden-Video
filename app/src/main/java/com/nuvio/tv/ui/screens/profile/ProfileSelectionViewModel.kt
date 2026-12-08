@@ -40,6 +40,7 @@ sealed interface CreateProfileResult {
     ) : CreateProfileResult
 
     data object Failed : CreateProfileResult
+    data class Error(val reason: String) : CreateProfileResult
 }
 
 @HiltViewModel
@@ -51,7 +52,8 @@ class ProfileSelectionViewModel @Inject constructor(
     private val profileBackgroundRepository: ProfileBackgroundRepository,
     memberAccessRepository: MemberAccessRepository,
     private val profileLockStateDataStore: ProfileLockStateDataStore,
-    private val themeDataStore: com.nuvio.tv.data.local.ThemeDataStore
+    private val themeDataStore: com.nuvio.tv.data.local.ThemeDataStore,
+    private val profileBackup: com.nuvio.tv.core.fvaccount.ProfileBackup
 ) : ViewModel() {
     val activeProfileId: StateFlow<Int> = profileManager.activeProfileId
     val profiles: StateFlow<List<UserProfile>> = profileManager.profiles
@@ -209,44 +211,57 @@ class ProfileSelectionViewModel @Inject constructor(
         onComplete: (CreateProfileResult) -> Unit = {}
     ) {
         if (_isCreating.value) return
+        _isCreating.value = true
         viewModelScope.launch {
-            _isCreating.value = true
+            // Forbidden Video: save the profile on this TV first (with a time limit, so the screen
+            // can never get stuck on "Creating"), then copy the main profile's setup in the
+            // background and save everything to the account.
             val result = try {
-                // Forbidden Video: every new profile uses the main profile's addons and plugins.
-                val profile = profileManager.createProfile(
-                    name = name,
-                    avatarColorHex = avatarColorHex,
-                    usesPrimaryAddons = true,
-                    usesPrimaryPlugins = true,
-                    avatarId = avatarId
-                )?.let { created ->
-                    if (kidsAge != null) {
-                        val kid = created.copy(kidsAge = kidsAge)
-                        profileManager.updateProfile(kid)
-                        kid
-                    } else {
-                        created
-                    }
+                val profile = kotlinx.coroutines.withTimeout(PROFILE_WRITE_TIMEOUT_MS) {
+                    profileManager.createProfile(
+                        name = name,
+                        avatarColorHex = avatarColorHex,
+                        usesPrimaryAddons = true,
+                        usesPrimaryPlugins = true,
+                        avatarId = avatarId,
+                        kidsAge = kidsAge
+                    )
                 }
                 if (profile != null) {
-                    profileSyncService.pushToRemote()
-                    val copyResult = copyFromProfileId?.let { sourceProfileId ->
-                        profileSettingsSyncService.copyProfileSetup(
-                            sourceProfileId = sourceProfileId,
-                            targetProfileId = profile.id,
-                            copyProviderCredentials = copyProviderCredentials
-                        )
-                    }
-                    refreshProfilePinStates()
-                    CreateProfileResult.Created(profile, copyResult)
+                    profileBackup.note("created profile ${profile.id} '${profile.name}' kidsAge=${profile.kidsAge}")
+                    copyFromProfileId?.let { sourceProfileId ->
+                        profileManager.launchBackground {
+                            runCatching {
+                                profileSettingsSyncService.copyProfileSetup(
+                                    sourceProfileId = sourceProfileId,
+                                    targetProfileId = profile.id,
+                                    copyProviderCredentials = copyProviderCredentials
+                                )
+                            }.onFailure { Log.e("ProfileSelectionVM", "Copy setup failed", it) }
+                            profileBackup.requestSync()
+                        }
+                    } ?: profileBackup.requestSync()
+                    CreateProfileResult.Created(profile, null)
                 } else {
-                    CreateProfileResult.Failed
+                    val count = profileManager.profiles.value.size
+                    val reason = if (count >= ProfileManager.MAX_PROFILES) {
+                        "You already have ${ProfileManager.MAX_PROFILES} profiles"
+                    } else {
+                        "Couldn't save the profile"
+                    }
+                    profileBackup.note("create failed: $reason (count=$count)")
+                    CreateProfileResult.Error(reason)
                 }
+            } catch (error: kotlinx.coroutines.TimeoutCancellationException) {
+                profileBackup.note("create timed out")
+                CreateProfileResult.Error("Saving the profile took too long. Try again.")
             } catch (error: CancellationException) {
+                _isCreating.value = false
                 throw error
             } catch (error: Exception) {
                 Log.e("ProfileSelectionVM", "Failed to create profile", error)
-                CreateProfileResult.Failed
+                profileBackup.note("create error: ${error.javaClass.simpleName}: ${error.message}")
+                CreateProfileResult.Error("Couldn't create the profile (${error.javaClass.simpleName})")
             } finally {
                 _isCreating.value = false
             }
@@ -278,28 +293,48 @@ class ProfileSelectionViewModel @Inject constructor(
 
     fun moveProfile(id: Int, delta: Int) {
         viewModelScope.launch {
-            profileManager.moveProfile(id, delta)
-            profileSyncService.pushToRemote()
+            runCatching { kotlinx.coroutines.withTimeout(PROFILE_WRITE_TIMEOUT_MS) { profileManager.moveProfile(id, delta) } }
+                .onFailure { profileBackup.note("move error: ${it.javaClass.simpleName}: ${it.message}") }
+            profileBackup.requestSync()
         }
     }
 
+    private val _profileError = MutableStateFlow<String?>(null)
+    /** A message to show when saving a profile change failed. */
+    val profileError: StateFlow<String?> = _profileError.asStateFlow()
+    fun clearProfileError() { _profileError.value = null }
+
     fun updateProfile(profile: UserProfile) {
-        if (_isSaving.value) return
+        // Forbidden Video: never ignore a save because an earlier one is still busy.
         viewModelScope.launch {
             _isSaving.value = true
-            profileManager.updateProfile(profile)
-            profileSyncService.pushToRemote()
-            refreshProfilePinStates()
-            _isSaving.value = false
+            try {
+                val saved = kotlinx.coroutines.withTimeout(PROFILE_WRITE_TIMEOUT_MS) {
+                    profileManager.updateProfile(profile)
+                }
+                profileBackup.note("updated profile ${profile.id} '${profile.name}' saved=$saved")
+                if (!saved) _profileError.value = "Couldn't find that profile to save it"
+                profileBackup.requestSync()
+            } catch (error: CancellationException) {
+                if (error is kotlinx.coroutines.TimeoutCancellationException) {
+                    profileBackup.note("update timed out")
+                    _profileError.value = "Saving the profile took too long. Try again."
+                } else throw error
+            } catch (error: Exception) {
+                Log.e("ProfileSelectionVM", "Failed to update profile", error)
+                profileBackup.note("update error: ${error.javaClass.simpleName}: ${error.message}")
+                _profileError.value = "Couldn't save the profile (${error.javaClass.simpleName})"
+            } finally {
+                _isSaving.value = false
+            }
         }
     }
 
     fun deleteProfile(id: Int) {
         viewModelScope.launch {
-            profileManager.deleteProfile(id)
-            profileSyncService.deleteProfileData(id)
-            profileSyncService.pushToRemote()
-            refreshProfilePinStates()
+            runCatching { profileManager.deleteProfile(id) }
+                .onFailure { profileBackup.note("delete error: ${it.javaClass.simpleName}: ${it.message}") }
+            profileBackup.requestSync()
         }
     }
 
@@ -370,3 +405,5 @@ class ProfileSelectionViewModel @Inject constructor(
         }
     }
 }
+
+private const val PROFILE_WRITE_TIMEOUT_MS = 10_000L

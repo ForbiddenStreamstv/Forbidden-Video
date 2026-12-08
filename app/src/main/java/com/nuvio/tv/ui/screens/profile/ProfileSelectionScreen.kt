@@ -591,6 +591,9 @@ fun ProfileSelectionScreen(
                             CreateProfileResult.Failed -> {
                                 profileActionMessage = context.getString(R.string.profile_create_error)
                             }
+                            is CreateProfileResult.Error -> {
+                                profileActionMessage = result.reason
+                            }
                         }
                     }
                 }
@@ -616,6 +619,14 @@ fun ProfileSelectionScreen(
                     viewModel.verifyProfilePin(1, pin) { result -> done(result.getOrNull()?.unlocked == true) }
                 }
             )
+        }
+
+        val profileSaveError by viewModel.profileError.collectAsState()
+        LaunchedEffect(profileSaveError) {
+            profileSaveError?.let {
+                profileActionMessage = it
+                viewModel.clearProfileError()
+            }
         }
 
         LaunchedEffect(profileActionMessage) {

@@ -93,6 +93,18 @@ class ProfileBackup @Inject constructor(
         runCatching { sync() }.onFailure { Log.w(TAG, "Backup sync failed", it) }
     }
 
+    private val notes = ArrayDeque<String>()
+
+    /** A line for the troubleshooting log saved to the account (last 60 lines). */
+    fun note(text: String) {
+        val line = "${java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())} $text"
+        Log.i(TAG, line)
+        synchronized(notes) {
+            notes.addLast(line)
+            while (notes.size > 60) notes.removeFirst()
+        }
+    }
+
     /** Signing out: save this TV's latest changes to the account first. */
     fun saveBeforeSignOut(token: String, user: String) {
         scope.launch { runCatching { sync(token, user) }.onFailure { Log.w(TAG, "Backup sync failed", it) } }
@@ -131,6 +143,18 @@ class ProfileBackup @Inject constructor(
                 import = { data -> importStore(feature, id, data) })
         }
 
+        // Troubleshooting log: what happened with profiles on this TV.
+        runCatching {
+            val list = profileDataStore.profilesList.first()
+            val lines = synchronized(notes) { notes.toList() }
+            val diag = JSONObject()
+                .put("app", BuildConfig.VERSION_NAME)
+                .put("profiles", JSONArray(list.map { "${it.id}:${it.name}:kids=${it.kidsAge}" }))
+                .put("log", JSONArray(lines))
+            val body = JSONObject().put("name", "diag").put("hash", hash(diag)).put("data", diag)
+            put(t, "/api/backup/file", body.toString())
+        }
+
         // 3) Files of profiles that were deleted: remove them from the website.
         for (name in remote.keys) {
             if (name == PROFILES || name in names) continue
@@ -151,6 +175,7 @@ class ProfileBackup @Inject constructor(
     ) {
         val local = export() ?: return
         val localHash = hash(local)
+        if (name == PROFILES) note("sync profiles: local=${localHash.take(8)} remote=${remoteHash?.take(8)} lastLocal=${state.getString("h:$name", null)?.take(8)} lastRemote=${state.getString("r:$name", null)?.take(8)}")
         val lastLocal = state.getString("h:$name", null)
         val lastRemote = state.getString("r:$name", null)
         val neverSynced = lastLocal == null && lastRemote == null
@@ -164,6 +189,7 @@ class ProfileBackup @Inject constructor(
                 val file = get(token, "/api/backup/file?name=" + URLEncoder.encode(name, "UTF-8")) ?: return
                 val data = file.optJSONObject("data") ?: return
                 import(data)
+                if (name == PROFILES) note("took profiles from account")
                 val now = export() ?: return
                 remember(name, hash(now), remoteHash)
             }
@@ -173,6 +199,7 @@ class ProfileBackup @Inject constructor(
                 val body = JSONObject().put("name", name).put("hash", localHash).put("data", local)
                 val res = put(token, "/api/backup/file", body.toString()) ?: return
                 if (res.optBoolean("ok")) remember(name, localHash, localHash)
+                if (name == PROFILES) note("uploaded profiles ok=${res.optBoolean("ok")} status=${res.optInt("status")}")
             }
         }
     }

@@ -9,6 +9,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -112,7 +113,8 @@ class ProfileManager @Inject constructor(
         avatarColorHex: String,
         usesPrimaryAddons: Boolean = false,
         usesPrimaryPlugins: Boolean = false,
-        avatarId: String? = null
+        avatarId: String? = null,
+        kidsAge: Int? = null
     ): UserProfile? {
         val current = profiles.value
         if (current.size >= MAX_PROFILES) return null
@@ -126,12 +128,16 @@ class ProfileManager @Inject constructor(
             avatarColorHex = avatarColorHex,
             usesPrimaryAddons = usesPrimaryAddons,
             usesPrimaryPlugins = usesPrimaryPlugins,
-            avatarId = avatarId
+            avatarId = avatarId,
+            kidsAge = kidsAge
         )
         factory.markProfileCreated(nextId)
-        kidsBackup.edit().remove("age_$nextId").apply()
+        backupKidsAge(profile)
         profileDataStore.upsertProfile(profile)
-        profiles.first { entries -> entries.any { it.id == nextId } }
+        // Wait (briefly) for the list on screen to include it.
+        kotlinx.coroutines.withTimeoutOrNull(3_000) {
+            profiles.first { entries -> entries.any { it.id == nextId } }
+        }
         return profile
     }
 
@@ -164,6 +170,11 @@ class ProfileManager @Inject constructor(
     }
 
     suspend fun moveProfile(id: Int, delta: Int) = profileDataStore.moveProfile(id, delta)
+
+    /** Runs work that should finish even if the screen that started it closes. */
+    fun launchBackground(block: suspend () -> Unit) {
+        scope.launch { block() }
+    }
 
     suspend fun updateProfile(profile: UserProfile): Boolean {
         if (profiles.value.none { it.id == profile.id }) return false
