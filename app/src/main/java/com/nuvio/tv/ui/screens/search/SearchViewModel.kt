@@ -958,10 +958,11 @@ class SearchViewModel @Inject constructor(
                     // Kids profiles: only genres that have titles for the child's age. Other addons'
                     // catalogs come from the website's kids lists, so they use its genres.
                     val kidAge = kidsFilter.activeKidsProfile?.kidsAge?.let { com.nuvio.tv.core.profile.KidsContentFilter.maxTierForAge(it) }
-                    if (kidAge != null && (catalog.apiType == "movie" || catalog.apiType == "series")) {
-                        if (com.nuvio.tv.data.repository.KidsSiteCatalogs.isSiteCatalog(addon.baseUrl)) {
-                            shownGenres = com.nuvio.tv.data.repository.KidsSiteCatalogs.genresForAge(catalog.id, shownGenres, kidAge)
-                        } else if (com.nuvio.tv.data.repository.KidsSiteCatalogs.siteCatalogsBaseUrl() != null) {
+                    if (com.nuvio.tv.data.repository.KidsSiteCatalogs.isSiteCatalog(addon.baseUrl)) {
+                        // Website catalogs: only genres that have titles (for kids: for their age group).
+                        shownGenres = com.nuvio.tv.data.repository.KidsSiteCatalogs.genresForAge(catalog.id, shownGenres, kidAge)
+                    } else if (kidAge != null && (catalog.apiType == "movie" || catalog.apiType == "series")) {
+                        if (com.nuvio.tv.data.repository.KidsSiteCatalogs.siteCatalogsBaseUrl() != null) {
                             val siteId = com.nuvio.tv.data.repository.KidsSiteCatalogs.kidsFallbackCatalogId(catalog.id, catalog.name, catalog.apiType)
                             shownGenres = com.nuvio.tv.data.repository.KidsSiteCatalogs.genresForAge(
                                 siteId, com.nuvio.tv.data.repository.KidsSiteCatalogs.siteGenres(catalog.apiType), kidAge
