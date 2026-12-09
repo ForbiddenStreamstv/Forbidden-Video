@@ -30,6 +30,10 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     // Short address for the Downloader app: forbiddentv.com/apk -> newest TV app.
+    // Phone app: forbiddentv.com/phone -> newest phone build.
+    if (url.pathname === "/phone" || url.pathname === "/phone/" || url.pathname === "/mobile") {
+      return Response.redirect("https://github.com/ForbiddenStreamstv/Forbidden-Video-Mobile-/releases/latest/download/ForbiddenVideoMobile.apk", 302);
+    }
     if (url.pathname === "/apk" || url.pathname === "/apk/" || url.pathname === "/download") {
       return Response.redirect("https://github.com/ForbiddenStreamstv/Forbidden-Video/releases/latest/download/ForbiddenVideo.apk", 302);
     }
@@ -185,12 +189,17 @@ async function putAddons(request, env) {
 async function tmdbProxy(request, env, ctx, url) {
   if (request.method !== "GET") return json({ error: "Not found" }, 404);
   if (!env.TMDB_API_KEY) return json({ error: "TMDB is not set up on this website." }, 503);
-  const user = await authUser(request, env);
+  // The phone app sends the sign-in as ?fv_token= (its TMDB calls can't add headers).
+  let user = await authUser(request, env);
+  const qToken = url.searchParams.get("fv_token");
+  if (!user && qToken) {
+    user = await authUser(new Request(request.url, { headers: { Authorization: "Bearer " + qToken } }), env);
+  }
   if (!user) return json({ error: "Please sign in again." }, 401);
 
   const upstream = new URL("https://api.themoviedb.org" + url.pathname.slice("/tmdb".length));
   for (const [k, v] of url.searchParams) {
-    if (k !== "api_key") upstream.searchParams.append(k, v);
+    if (k !== "api_key" && k !== "fv_token") upstream.searchParams.append(k, v);
   }
   upstream.searchParams.sort();
 
