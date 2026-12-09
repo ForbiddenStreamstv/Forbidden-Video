@@ -56,11 +56,60 @@
   footer { text-align: center; color: #5d6a55; font-size: 12px; margin-top: 30px; }
   footer a { color: #7d8a74; }
   .hidden { display: none !important; }
+  /* top bar + menu */
+  .bar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px;
+    padding: 10px 16px; background: rgba(10,13,8,.85); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+  .burger { width: 42px; height: 42px; border-radius: 12px; border: 1px solid var(--line); background: var(--card);
+    color: var(--text); cursor: pointer; display: grid; place-items: center; padding: 0; }
+  .burger:hover { border-color: var(--green); }
+  .burger span, .burger span::before, .burger span::after { display: block; width: 18px; height: 2px; background: currentColor; border-radius: 2px; position: relative; content: ""; }
+  .burger span::before { position: absolute; top: -6px; } .burger span::after { position: absolute; top: 6px; }
+  .bar img { height: 26px; width: auto; }
+  .who { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+  .who b { color: var(--text); }
+  .dot { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #0a0d08; background: var(--green); flex: none; }
+  .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 30; }
+  .drawer { position: fixed; top: 0; left: 0; bottom: 0; width: min(300px, 84vw); z-index: 31; background: var(--card);
+    border-right: 1px solid var(--line); padding: 18px; display: flex; flex-direction: column; gap: 6px;
+    transform: translateX(-105%); transition: transform .2s ease; }
+  .drawer.open { transform: none; }
+  .drawer .me { display: flex; align-items: center; gap: 12px; padding: 8px 6px 16px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+  .drawer .me .dot { width: 42px; height: 42px; font-size: 18px; }
+  .drawer .me small { display: block; color: var(--muted); font-size: 12px; }
+  .nav { text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid transparent; background: transparent;
+    color: var(--text); font-size: 15px; font-weight: 600; cursor: pointer; }
+  .nav:hover { background: var(--card2); }
+  .nav.on { background: var(--card2); border-color: var(--green); }
+  .drawer .spacer { flex: 1; }
+  /* profiles */
+  .profiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; margin-top: 8px; }
+  .prof { background: var(--card2); border: 1px solid var(--line); border-radius: 16px; padding: 18px 12px; text-align: center; }
+  .prof .av { width: 72px; height: 72px; border-radius: 50%; margin: 0 auto 10px; display: grid; place-items: center;
+    font-size: 30px; font-weight: 800; color: #fff; background: #1e88e5; overflow: hidden; }
+  .prof .av img { width: 100%; height: 100%; object-fit: cover; }
+  .prof .pn { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tag { display: inline-block; margin-top: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    background: rgba(123,193,58,.15); color: var(--green-hi); }
+  .tag.kids { background: rgba(255,196,0,.14); color: #ffd25a; }
 </style>
 </head>
 <body>
+<div class="bar hidden" id="bar">
+  <button class="burger" id="menuBtn" aria-label="Menu" aria-expanded="false"><span></span></button>
+  <img src="/logo.png" alt="Forbidden Video">
+  <div class="who"><span class="dot" id="barDot">?</span><span>Signed in as <b id="barUser"></b></span></div>
+</div>
+<div class="scrim hidden" id="scrim"></div>
+<nav class="drawer" id="drawer" aria-hidden="true">
+  <div class="me"><span class="dot" id="menuDot">?</span><div><b id="menuUser"></b><small>Your Forbidden Video account</small></div></div>
+  <button class="nav on" data-view="addons">🧩 Addons</button>
+  <button class="nav" data-view="profiles">👤 Profiles</button>
+  <button class="nav" data-view="account">⚙️ Account</button>
+  <div class="spacer"></div>
+  <button class="nav" id="menuSignOut">↩ Sign out</button>
+</nav>
 <main>
-  <header>
+  <header id="hero">
     <img src="/logo.png" alt="Forbidden Video">
     <p>Plug in the revolution</p>
   </header>
@@ -84,10 +133,11 @@
 
   <!-- Signed in -->
   <section id="app" class="hidden">
+   <div id="view-addons">
     <div class="card">
       <div class="top">
         <div>
-          <h2>Your addons</h2>
+          <h2>Addons</h2>
           <p class="sub" id="hello">They load on your TV when you sign in.</p>
         </div>
       </div>
@@ -103,12 +153,25 @@
     <div class="card">
       <div class="tv">
         <div style="font-size:26px;line-height:1">📺</div>
-        <div>On your TV open <b>Settings → Account</b>, sign in with this username and password,
-          then press <b>Sync addons now</b> any time you change this list. The TV also syncs every time the app opens.</div>
+        <div>Sign in on your TV with this username and password. Your TV loads this list every time the app opens.</div>
       </div>
     </div>
+   </div>
 
+   <div id="view-profiles" class="hidden">
     <div class="card">
+      <h2>Profiles</h2>
+      <p class="sub" id="profSub">The profiles on your TV, saved to your account.</p>
+      <div class="profiles" id="profList"></div>
+      <div class="empty hidden" id="profEmpty">No profiles saved yet. Open the app on your TV while signed in and they'll show up here.</div>
+      <p class="sub" style="margin:16px 0 0">Profiles are made and edited on the TV. They're saved here automatically, so a reset or new TV gets them back when you sign in.</p>
+    </div>
+   </div>
+
+   <div id="view-account" class="hidden">
+    <div class="card">
+      <h2>Account</h2>
+      <p class="sub">Signed in as <b id="acctUser"></b></p>
       <details>
         <summary>Change password</summary>
         <form id="pwForm">
@@ -122,6 +185,7 @@
       </details>
       <div style="margin-top:14px;text-align:right"><button class="link" id="signOut">Sign out</button></div>
     </div>
+   </div>
   </section>
 
   <footer>Forbidden Video is free software (GPL-3.0), based on Nuvio TV.
@@ -149,9 +213,106 @@
     return data;
   }
 
+  let username = "";
+
   function show(signedIn) {
     $("auth").classList.toggle("hidden", signedIn);
     $("app").classList.toggle("hidden", !signedIn);
+    $("bar").classList.toggle("hidden", !signedIn);
+    $("hero").classList.toggle("hidden", signedIn);
+    if (!signedIn) closeMenu();
+  }
+
+  function setUser(name) {
+    username = name || "";
+    const initial = (username[0] || "?").toUpperCase();
+    ["barUser", "menuUser", "acctUser"].forEach((id) => { $(id).textContent = username; });
+    ["barDot", "menuDot"].forEach((id) => { $(id).textContent = initial; });
+  }
+
+  // ----- menu -----
+  function openMenu() {
+    $("drawer").classList.add("open"); $("drawer").setAttribute("aria-hidden", "false");
+    $("scrim").classList.remove("hidden"); $("menuBtn").setAttribute("aria-expanded", "true");
+  }
+  function closeMenu() {
+    $("drawer").classList.remove("open"); $("drawer").setAttribute("aria-hidden", "true");
+    $("scrim").classList.add("hidden"); $("menuBtn").setAttribute("aria-expanded", "false");
+  }
+  $("menuBtn").addEventListener("click", () => $("drawer").classList.contains("open") ? closeMenu() : openMenu());
+  $("scrim").addEventListener("click", closeMenu);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); });
+
+  function showView(view) {
+    ["addons", "profiles", "account"].forEach((v) => $("view-" + v).classList.toggle("hidden", v !== view));
+    document.querySelectorAll(".nav[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
+    if (view === "profiles") loadProfiles();
+    closeMenu();
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll(".nav[data-view]").forEach((b) => b.addEventListener("click", () => showView(b.dataset.view)));
+  $("menuSignOut").addEventListener("click", () => $("signOut").click());
+
+  // ----- profiles (saved by the TV app) -----
+  function kidsLabel(age) {
+    if (age == null) return "";
+    if (age <= 3) return "Kids · Ages 0–4";
+    if (age <= 5) return "Kids · Ages 4–6";
+    if (age <= 9) return "Kids · Ages 6–9";
+    return "Kids · Tweens";
+  }
+
+  async function loadProfiles() {
+    const list = $("profList");
+    list.textContent = "";
+    $("profEmpty").classList.add("hidden");
+    $("profSub").textContent = "Loading…";
+    let profiles = [];
+    let updated = 0;
+    try {
+      const res = await fetch("/api/backup/file?name=profiles", { headers: { Authorization: "Bearer " + token } });
+      if (res.status === 401) return signOutLocal();
+      if (res.ok) {
+        const file = await res.json();
+        updated = file.updated_at || 0;
+        profiles = JSON.parse((file.data && file.data.profiles_json) || "[]");
+      }
+    } catch {}
+    if (!Array.isArray(profiles) || !profiles.length) {
+      $("profSub").textContent = "The profiles on your TV, saved to your account.";
+      $("profEmpty").classList.remove("hidden");
+      return;
+    }
+    const when = updated ? new Date(updated).toLocaleString() : "";
+    $("profSub").textContent = `${profiles.length} profile${profiles.length === 1 ? "" : "s"}` + (when ? ` · last saved from your TV ${when}` : "");
+    profiles.forEach((p) => {
+      const card = document.createElement("div");
+      card.className = "prof";
+      const av = document.createElement("div");
+      av.className = "av";
+      av.style.background = /^#[0-9a-f]{6}$/i.test(p.avatarColorHex || "") ? p.avatarColorHex : "#1e88e5";
+      const url = p.avatarUrl && /^https:\/\//.test(p.avatarUrl) ? p.avatarUrl : "";
+      if (url) {
+        const img = document.createElement("img");
+        img.alt = ""; img.src = url;
+        img.onerror = () => { img.remove(); av.textContent = ((p.name || "?")[0] || "?").toUpperCase(); };
+        av.append(img);
+      } else {
+        av.textContent = ((p.name || "?")[0] || "?").toUpperCase();
+      }
+      const name = document.createElement("div");
+      name.className = "pn";
+      name.textContent = p.name || "Profile";
+      card.append(av, name);
+      const tagText = p.id === 1 ? "Main profile" : kidsLabel(p.kidsAge);
+      if (tagText) {
+        const tag = document.createElement("span");
+        tag.className = "tag" + (p.id !== 1 && p.kidsAge != null ? " kids" : "");
+        tag.textContent = tagText;
+        card.append(tag);
+      }
+      list.append(card);
+    });
   }
 
   function msg(el, text, ok) {
@@ -319,7 +480,8 @@
     try {
       const data = await api("GET", "/api/addons");
       addons = data.addons || [];
-      $("hello").textContent = `Signed in as ${data.username}. These load on your TV when you sign in.`;
+      setUser(data.username);
+      $("hello").textContent = "These load on your TV every time the app opens.";
       show(true);
       render();
     } catch {
