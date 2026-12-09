@@ -11,6 +11,8 @@
 //   POST /api/party/end           {party_id, device_id}
 //   POST /api/party/set_host_only {party_id, device_id, host_only}
 //   POST /api/party/remove_member {party_id, device_id, member_id}
+//   POST /api/party/send_message  {party_id, device_id, body, client_id} -> {message}
+//   POST /api/party/list_messages {party_id, device_id, after?}          -> {messages}
 //   GET  /api/party/clock         -> server time in ms
 //   GET  /api/party/ws?party=CODE&member=ID  (WebSocket; Bearer token or ?token=)
 // All party calls answer with a snapshot: {party, members, member_id, server_time_ms} or {error}.
@@ -23,6 +25,9 @@ const CODE_LENGTH = 6;
 const MAX_MEMBERS = 8;
 const MEMBER_TIMEOUT_MS = 6 * 60 * 1000; // heartbeats come every 2 minutes
 const PARTY_IDLE_MS = 30 * 60 * 1000;
+const CHAT_KEEP = 200;
+const CHAT_PAGE = 100;
+const CHAT_MAX_LENGTH = 500;
 const EVENTS = new Set(["state", "state_request", "status", "control", "member_joined", "member_left", "ended", "media", "stream"]);
 
 export async function handleParty(request, env, url, authUser) {
@@ -56,7 +61,7 @@ export async function handleParty(request, env, url, authUser) {
   }
   const code = normalizeCode(String(body.code || body.party_id || ""));
   if (code.length !== CODE_LENGTH) return json({ error: "party_not_found" });
-  const known = ["join", "preview", "heartbeat", "update", "leave", "end", "set_host_only", "remove_member"];
+  const known = ["join", "preview", "heartbeat", "update", "leave", "end", "set_host_only", "remove_member", "send_message", "list_messages"];
   if (!known.includes(action)) return json({ error: "not_found" }, 404);
   return json(await callRoom(env, code, action, { ...body, code, user_id: user.id }));
 }
@@ -271,7 +276,48 @@ export class PartyRoom {
       await this.save(party);
       return json(this.snapshot(party, member.id));
     }
+    if (action === "send_message") {
+      const text = String(body.body || "").trim().slice(0, CHAT_MAX_LENGTH);
+      if (!text) return json({ error: "empty" });
+      const clientId = String(body.client_id || "").slice(0, 64) || null;
+      const messages = party.messages || [];
+      const again = clientId && messages.find((m) => m.member_id === member.id && m.client_id === clientId);
+      if (again) return json({ message: { ...again, mine: true } });
+      const recent = messages.filter((m) => m.member_id === member.id && Date.now() - m.sent_at < 10_000);
+      if (recent.length >= 8) return json({ error: "rate_limited" });
+      const message = {
+        id: (party.next_message_id || 1),
+        member_id: member.id,
+        name: member.display_name,
+        avatar_url: member.avatar_url || null,
+        avatar_color: member.avatar_color || null,
+        body: text,
+        client_id: clientId,
+        sent_at: Date.now(),
+      };
+      party.next_message_id = message.id + 1;
+      party.messages = [...messages, message].slice(-CHAT_KEEP);
+      await this.save(party);
+      this.broadcastExcept("chat", { ...message, mine: false }, member.id);
+      return json({ message: { ...message, mine: true } });
+    }
+    if (action === "list_messages") {
+      const after = Number(body.after) || 0;
+      const list = (party.messages || []).filter((m) => m.id > after).slice(-CHAT_PAGE);
+      await this.save(party);
+      return json({ messages: list.map((m) => ({ ...m, mine: m.member_id === member.id })) });
+    }
     return json({ error: "not_found" });
+  }
+
+  /** To everyone except the given member's own connections (their phone/TV already has it). */
+  broadcastExcept(event, payload, memberId) {
+    const msg = JSON.stringify({ t: "broadcast", event, payload });
+    const own = new Set(this.ctx.getWebSockets(memberId));
+    for (const ws of this.ctx.getWebSockets()) {
+      if (own.has(ws)) continue;
+      try { ws.send(msg); } catch {}
+    }
   }
 
   broadcast(event, payload, fromSocket) {
@@ -388,9 +434,10 @@ main{max-width:520px;padding:32px;text-align:center}img{width:300px;max-width:80
 ol{text-align:left;color:#9aa890;padding-left:22px}b{color:#eef3e8}</style></head><body><main>
 <img src="/logo.png" alt="Forbidden Video"><p style="color:#7bc13a;letter-spacing:.14em;font-weight:700;font-size:13px">YOU'RE INVITED TO A WATCH PARTY</p>
 <div class="code">${shown}</div>
-<ol><li>Open <b>Forbidden Video</b> on your TV and sign in with your own account.</li>
+<ol><li>Open <b>Forbidden Video</b> on your TV or phone and sign in with your own account.</li>
 <li>Open <b>Settings → Watch party</b> (or the watch party button in the player) and choose <b>Join</b>.</li>
-<li>Enter the code <b>${shown}</b>. Your TV plays the same title in sync with everyone else.</li></ol>
+<li>Enter the code <b>${shown}</b>. You'll play the same title in sync with everyone else.</li></ol>
+<p style="color:#9aa890;font-size:14px">No app yet? Phone: <a style="color:#9be05a" href="/phone">forbiddentv.com/phone</a> · TV: <a style="color:#9be05a" href="/apk">forbiddentv.com/apk</a></p>
 <p style="color:#5d6a55;font-size:13px">No account yet? Make one free at forbiddentv.com.</p></main></body></html>`;
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 }
