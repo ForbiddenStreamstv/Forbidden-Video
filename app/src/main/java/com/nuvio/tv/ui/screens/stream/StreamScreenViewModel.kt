@@ -1423,8 +1423,51 @@ class StreamScreenViewModel @Inject constructor(
             // Normal HTTP/debrid/torrent selections never enter the Usenet fallback queue.
             streamResolutionJob?.cancel()
             streamResolutionJob = null
-            return resolveForPlayback(stream, saveLastLink) { failure ->
-                showDirectDebridPlaybackError(failure.message, failure.refreshStreams)
+            // Forbidden Video: a debrid link that only leads to an addon error video (e.g. "only
+            // rar is available") is skipped, hidden from the list and the next source is tried.
+            val unplayable = com.nuvio.tv.core.player.UnplayableSources.get(context)
+            var current = stream
+            val tried = mutableSetOf<Stream>()
+            while (true) {
+                val info = resolveForPlayback(current, saveLastLink) { failure ->
+                    showDirectDebridPlaybackError(failure.message, failure.refreshStreams)
+                } ?: return null
+                val url = info.url
+                if (url == null || !unplayable.shouldCheck(url)) return info
+                val hadOverlay = _uiState.value.showDirectAutoPlayOverlay
+                updateUiStateIfChanged {
+                    it.copy(showDirectAutoPlayOverlay = true, directAutoPlayMessage = "Checking source…", playbackErrorMessage = null)
+                }
+                val check = unplayable.check(url, info.headers)
+                when (check.outcome) {
+                    com.nuvio.tv.core.player.UnplayableSources.Outcome.Playable -> {
+                        updateUiStateIfChanged { it.copy(showDirectAutoPlayOverlay = hadOverlay, directAutoPlayMessage = null) }
+                        return info
+                    }
+                    com.nuvio.tv.core.player.UnplayableSources.Outcome.AccountProblem -> {
+                        showDirectDebridPlaybackError(check.message ?: "Your debrid service refused this source.", false)
+                        return null
+                    }
+                    else -> {
+                        if (check.outcome == com.nuvio.tv.core.player.UnplayableSources.Outcome.Broken) unplayable.remember(current)
+                        tried += current
+                        val list = _uiState.value.filteredStreams.ifEmpty { _uiState.value.allStreams }
+                        val at = list.indexOf(current)
+                        removeUnplayableStream(current)
+                        val next = (list.drop(at + 1) + list.take(maxOf(at, 0))).firstOrNull { candidate ->
+                            candidate !in tried && !candidate.isUsenet() && !candidate.isExternal() &&
+                                !unplayable.isRemembered(candidate)
+                        }
+                        if (next == null) {
+                            showDirectDebridPlaybackError("That source can't be played, and there are no other sources to try.", false)
+                            return null
+                        }
+                        updateUiStateIfChanged {
+                            it.copy(showDirectAutoPlayOverlay = true, directAutoPlayMessage = check.message, playbackErrorMessage = null)
+                        }
+                        current = next
+                    }
+                }
             }
         }
         val selectionJob = kotlinx.coroutines.currentCoroutineContext()[Job]
@@ -1885,6 +1928,19 @@ class StreamScreenViewModel @Inject constructor(
             updateUiStateIfChanged {
                 it.copy(directAutoPlayMessage = null)
             }
+        }
+    }
+
+    /** Forbidden Video: take a source that turned out unplayable off the list on screen. */
+    private fun removeUnplayableStream(stream: Stream) {
+        updateUiStateIfChanged { state ->
+            val groups = state.addonStreams.map { g -> if (stream in g.streams) g.copy(streams = g.streams - stream) else g }
+            val allStreams = groups.flatMap { it.streams }
+            val fullFiltered = state.selectedAddonFilter?.let { filter -> allStreams.filter { it.addonName == filter } } ?: allStreams
+            streamFilterFullList = fullFiltered
+            val pageEnd = state.filteredStreams.size.coerceAtMost(fullFiltered.size)
+            state.copy(addonStreams = groups, allStreams = allStreams,
+                filteredStreams = if (pageEnd >= fullFiltered.size) fullFiltered else fullFiltered.subList(0, pageEnd))
         }
     }
 

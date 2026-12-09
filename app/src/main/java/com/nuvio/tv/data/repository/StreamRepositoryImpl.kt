@@ -782,7 +782,11 @@ class StreamRepositoryImpl @Inject constructor(
             is NetworkResult.Success -> {
                 val streams = result.data.streams?.map { 
                     it.toDomain(addonName, addonLogo) 
-                }?.filterNot { it.isTorrent() || com.nuvio.tv.core.player.DeviceVideoSupport.isTooBigForThisTv(it) } ?: emptyList()
+                }?.filterNot {
+                    it.isTorrent() || com.nuvio.tv.core.player.DeviceVideoSupport.isTooBigForThisTv(it) ||
+                        // Forbidden Video: sources already found unplayable (RAR only etc.).
+                        com.nuvio.tv.core.player.UnplayableSources.get(context).isRemembered(it)
+                } ?: emptyList()
                 Log.d(TAG, "Streams success addon=$addonName count=${streams.size} url=$streamUrl")
                 NetworkResult.Success(streams)
             }
