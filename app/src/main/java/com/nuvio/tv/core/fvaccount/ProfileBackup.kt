@@ -105,6 +105,34 @@ class ProfileBackup @Inject constructor(
         }
     }
 
+    /**
+     * Signing in to a different account than this TV last used: start fresh, so every account has
+     * its own profiles, Continue Watching and Library (the account's own copy is then pulled in).
+     */
+    suspend fun startFreshIfNewAccount(user: String) = mutex.withLock {
+        val last = state.getString(KEY_ACCOUNT, null) ?: return@withLock
+        if (last.equals(user, ignoreCase = true)) return@withLock
+        note("new account $user (was $last): starting fresh")
+        val ids = profileDataStore.profilesList.first().map { it.id }.toSet() + 1
+        for (id in ids) {
+            for (feature in FEATURES) {
+                runCatching { dataStoreFactory.get(id, feature).edit { it.clear() } }
+            }
+        }
+        context.getSharedPreferences("forbidden_kids_ages", Context.MODE_PRIVATE).edit().clear().apply()
+        profileDataStore.replaceAllProfiles(
+            listOf(
+                com.nuvio.tv.domain.model.UserProfile(
+                    id = 1,
+                    name = context.getString(com.nuvio.tv.R.string.profile_default_name, 1),
+                    avatarColorHex = "#1E88E5",
+                )
+            )
+        )
+        profileDataStore.setActiveProfile(1)
+        state.edit().clear().putString(KEY_ACCOUNT, user).apply()
+    }
+
     /** Signing out: save this TV's latest changes to the account first. */
     fun saveBeforeSignOut(token: String, user: String) {
         scope.launch { runCatching { sync(token, user) }.onFailure { Log.w(TAG, "Backup sync failed", it) } }

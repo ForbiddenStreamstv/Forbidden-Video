@@ -78,6 +78,8 @@ class ForbiddenAccount @Inject constructor(
             return false
         }
         val name = obj?.optString("username", username.trim()) ?: username.trim()
+        // A different account than last time starts with its own fresh profiles and data.
+        runCatching { profileBackup.startFreshIfNewAccount(name) }
         prefs.edit().putString(KEY_TOKEN, newToken).putString(KEY_USER, name).apply()
         _state.value = State(username = name, busy = true, message = null)
         val synced = syncAddons()
@@ -99,7 +101,8 @@ class ForbiddenAccount @Inject constructor(
         // Profiles stay on the account: save this TV's latest changes before signing out.
         if (t != null && u != null && isConfigured) profileBackup.saveBeforeSignOut(t, u)
         prefs.edit().remove(KEY_TOKEN).remove(KEY_USER).apply()
-        _state.value = State(message = "Signed out. Your addons stay on this TV.", skipped = true)
+        // Back to the full-screen sign-in.
+        _state.value = State(message = "Signed out.", skipped = false)
         if (t != null && isConfigured) {
             // Best effort: end the session on the website too.
             Thread {
