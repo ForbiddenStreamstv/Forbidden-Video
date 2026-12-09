@@ -29,6 +29,10 @@ const LOCK_MINUTES = 15;
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // Short address for the Downloader app: forbiddentv.com/apk -> newest TV app.
+    if (url.pathname === "/apk" || url.pathname === "/apk/" || url.pathname === "/download") {
+      return Response.redirect("https://github.com/ForbiddenStreamstv/Forbidden-Video/releases/latest/download/ForbiddenVideo.apk", 302);
+    }
     const invite = /^\/party\/([A-Za-z0-9 %]{1,20})\/?$/.exec(url.pathname);
     if (invite) return partyInvitePage(decodeURIComponent(invite[1]));
     if (url.pathname.startsWith("/catalogs/")) {
