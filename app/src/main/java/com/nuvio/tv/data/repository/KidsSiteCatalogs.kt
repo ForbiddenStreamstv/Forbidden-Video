@@ -33,9 +33,20 @@ object KidsSiteCatalogs {
 
     /** The website list a kids profile sees in place of another addon's catalog. */
     fun kidsFallbackCatalogId(catalogId: String, catalogName: String, type: String): String {
-        val label = "$catalogId $catalogName".lowercase()
-        val top = listOf("top", "featured", "rated", "best").any { it in label }
-        return "fv-${if (top) "top" else "popular"}-$type"
+        // Same rows as a grown-up profile: Popular, New, Featured and Last videos (Cinemeta ids
+        // top / year / imdbRating / last-videos), each from the matching age-filtered website list.
+        val id = catalogId.lowercase()
+        val label = "$id ${catalogName.lowercase()}"
+        val list = when {
+            ("last" in label && "video" in label) || "calendar" in label || "recent" in label -> "recent"
+            "popular" in label -> "popular"
+            "featured" in label || "imdbrating" in label || "rated" in label || "best" in label -> "top"
+            "new" in label || "year" in label || "latest" in label -> "new"
+            id == "top" -> "popular"
+            "top" in label -> "top"
+            else -> "popular"
+        }
+        return "fv-$list-$type"
     }
 
     /** [genres] without the ones that have no titles in [siteCatalogId] for this profile

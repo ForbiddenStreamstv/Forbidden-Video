@@ -118,10 +118,22 @@ function sourceFor(catalogId, type) {
   };
   const k = KIDS.find((x) => catalogId === `fv-${x.id}-${type}` && x[type]);
   if (k) return { ...k[type] };
-  // Not in the manifest: kids profiles load these in place of other addons' catalogs.
+  // Not in the manifest: kids profiles load these in place of other addons' catalogs
+  // (Popular, New, Featured and Last videos rows, like a grown-up profile has).
   if (catalogId === `fv-popular-${type}`) return {};
   if (catalogId === `fv-top-${type}`) return { sort_by: "vote_average.desc", "vote_count.gte": "200" };
+  if (catalogId === `fv-new-${type}` || (catalogId === "fv-recent-movie" && type === "movie")) {
+    return type === "movie"
+      ? { "primary_release_date.gte": daysAgo(365), "primary_release_date.lte": daysAgo(0), "vote_count.gte": "10" }
+      : { "first_air_date.gte": daysAgo(365), "first_air_date.lte": daysAgo(0), "vote_count.gte": "5" };
+  }
+  // Shows with an episode out in the last two weeks.
+  if (catalogId === "fv-recent-series" && type === "series") return { "air_date.gte": daysAgo(14), "air_date.lte": daysAgo(0) };
   return null;
+}
+
+function daysAgo(days) {
+  return new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
 }
 
 export function catalogManifest() {
@@ -161,7 +173,9 @@ export async function handleCatalogs(request, env, ctx, url) {
 
   const extra = new URLSearchParams(extraStr ? decodeURIComponent(extraStr) : "");
   const skip = Math.max(0, parseInt(extra.get("skip") || "0", 10) || 0);
-  const genreName = extra.get("genre") || "";
+  // A year (Cinemeta's "New" row asks by year) isn't one of our genres: the list is already recent.
+  const rawGenre = extra.get("genre") || "";
+  const genreName = /^\d{4}$/.test(rawGenre) ? "" : rawGenre;
   const genreId = genreIdFor(type, genreName);
   if (genreId === null) return out({ metas: [] }, 3600);
   const ageStr = extra.get("age");
@@ -177,7 +191,7 @@ export async function handleCatalogs(request, env, ctx, url) {
   };
   if (genreId) params.with_genres = genreId;
   // Popular / top-rated lists for young kids: stick to kids, family and animated titles.
-  if (age != null && age < 13 && !genreId && /^fv-(popular|top)-/.test(catalogId)) {
+  if (age != null && age < 13 && !genreId && /^fv-(popular|top|new|recent)-/.test(catalogId)) {
     params.with_genres = type === "movie" ? "10751|16" : "10762|10751|16";
   }
   if (age != null) {
