@@ -36,3 +36,14 @@ address, set a repo **variable** `ACCOUNT_SITE_URL` and rebuild the APK.
 | GET | `/api/addons` | – | Bearer token; returns `{addons:[{url,name}]}` |
 | PUT | `/api/addons` | `{addons:[{url,name}]}` | Bearer token; replaces the list |
 | POST | `/api/password` | `{current, next}` | Bearer token; signs out other devices |
+
+## Master site login
+
+The website's pages sit behind one master username and password (`src/gate.js`). They are kept
+only as Cloudflare secrets on the worker, never in this repo:
+
+- `GATE` = `username:saltHex:pbkdf2Hex` (PBKDF2-SHA256, 100,000 rounds)
+- `GATE_KEY` = random text that signs the 30-day login cookie (changing it signs every browser out)
+
+The TV and phone apps' `/api` calls, `/apk`, `/phone`, catalogs and watch-party invites are not
+behind it. Delete both secrets to turn the master login off.
