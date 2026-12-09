@@ -767,7 +767,7 @@ open class MainActivity : ComponentActivity() {
                     // Forbidden Video: full-screen sign-in when the app opens and this TV isn't signed in.
                     val fvAccountState by forbiddenAccount.state.collectAsState()
                     val showSignInGate = forbiddenAccount.isConfigured &&
-                        !fvAccountState.signedIn && !fvAccountState.skipped
+                        ((!fvAccountState.signedIn && !fvAccountState.skipped) || fvAccountState.restoring)
                     if (showSignInGate) {
                         BackHandler { this@MainActivity.finish() }
                         com.nuvio.tv.ui.screens.settings.FirstLaunchSignInScreen(

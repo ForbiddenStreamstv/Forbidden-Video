@@ -38,6 +38,8 @@ class ForbiddenAccount @Inject constructor(
         val message: String? = null,
         /** "Not now" was chosen on the full-screen sign-in (this app session only). */
         val skipped: Boolean = false,
+        /** Just signed in: the account's profiles are still coming down (keep the sign-in screen up). */
+        val restoring: Boolean = false,
     ) {
         val signedIn: Boolean get() = username != null
     }
@@ -81,12 +83,12 @@ class ForbiddenAccount @Inject constructor(
         // A different account than last time starts with its own fresh profiles and data.
         runCatching { profileBackup.startFreshIfNewAccount(name) }
         prefs.edit().putString(KEY_TOKEN, newToken).putString(KEY_USER, name).apply()
-        _state.value = State(username = name, busy = true, message = null)
+        _state.value = State(username = name, busy = true, message = null, restoring = true)
         val synced = syncAddons()
         // Bring back this account's profiles and their data (Library, watch progress, settings …).
         profileBackup.syncAfterSignIn()
         profileBackup.start()
-        _state.value = _state.value.copy(busy = false, message = synced)
+        _state.value = _state.value.copy(busy = false, message = synced, restoring = false)
         return true
     }
 

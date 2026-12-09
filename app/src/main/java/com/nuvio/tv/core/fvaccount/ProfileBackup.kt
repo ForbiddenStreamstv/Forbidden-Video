@@ -90,6 +90,9 @@ class ProfileBackup @Inject constructor(
 
     /** Right after signing in: wait for the account's profiles to come down. */
     suspend fun syncAfterSignIn() {
+        // The account's saved copy (profile names, avatars, kids ages, Library, Continue Watching …)
+        // always wins when signing in; this TV's own changes were saved when it signed out.
+        username?.let { user -> mutex.withLock { state.edit().clear().putString(KEY_ACCOUNT, user).apply() } }
         runCatching { sync() }.onFailure { Log.w(TAG, "Backup sync failed", it) }
     }
 

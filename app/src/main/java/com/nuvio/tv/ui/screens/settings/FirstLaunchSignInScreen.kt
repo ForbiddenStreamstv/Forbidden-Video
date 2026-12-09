@@ -155,7 +155,7 @@ fun FirstLaunchSignInScreen(
                     )
                 ) {
                     Text(
-                        if (state.busy) "Signing in…" else "Sign in",
+                        if (state.restoring) "Loading your profiles…" else if (state.busy) "Signing in…" else "Sign in",
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center,
                         fontSize = 18.sp,
