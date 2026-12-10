@@ -942,7 +942,10 @@ class SearchViewModel @Inject constructor(
             return
         }
 
-        val discoverCatalogs = addons.flatMap { addon ->
+        // Forbidden Video: the website's streaming catalogs only feed the Home previews.
+        val discoverCatalogs = addons.filterNot {
+            com.nuvio.tv.data.repository.KidsSiteCatalogs.isSiteCatalog(it.baseUrl)
+        }.flatMap { addon ->
             addon.catalogs
                 .filter { catalog ->
                     !(catalog.supportsExtra("search") &&

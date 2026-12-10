@@ -342,6 +342,9 @@ internal fun HomeViewModel.isCatalogDisabled(
     catalogId: String,
     catalogName: String
 ): Boolean {
+    // Forbidden Video: the website's streaming catalogs only feed the previews on top of Home,
+    // never Home rows (the hero loads them anyway; see effectiveHeroKeys).
+    if (com.nuvio.tv.data.repository.KidsSiteCatalogs.isSiteCatalog(addonBaseUrl)) return true
     if (disableCatalogKey(addonBaseUrl, type, catalogId, catalogName) in disabledHomeCatalogKeys) {
         return true
     }
@@ -433,4 +436,19 @@ private fun findOwnerAfter(order: List<String>, index: Int, owners: Map<String, 
         if (!order[j].startsWith("collection_")) return owners[order[j]]
     }
     return null
+}
+
+/**
+ * Forbidden Video: the previews on top of Home come from the website's streaming catalogs
+ * whenever they're installed; otherwise from the catalogs picked in Layout settings.
+ */
+internal fun effectiveHeroKeys(addons: List<Addon>, selected: List<String>): List<String> {
+    val site = addons
+        .filter { com.nuvio.tv.data.repository.KidsSiteCatalogs.isSiteCatalog(it.baseUrl) }
+        .flatMap { addon ->
+            addon.catalogs
+                .filter { (it.apiType == "movie" || it.apiType == "series") && !it.isSearchOnlyCatalog() }
+                .map { catalog -> catalogRowLegacyKey(addon.id, catalog.apiType, catalog.id) }
+        }
+    return site.ifEmpty { selected }
 }

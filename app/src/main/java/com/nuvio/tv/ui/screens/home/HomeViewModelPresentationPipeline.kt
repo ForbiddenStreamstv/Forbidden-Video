@@ -217,7 +217,8 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
                     prefs.posterLabelsEnabled
                 }
                 val previousState = _uiState.value
-                val heroKeysChanged = currentHeroCatalogKeys != prefs.heroCatalogKeys
+                val effectiveHero = effectiveHeroKeys(addonsCache, prefs.heroCatalogKeys)
+                val heroKeysChanged = currentHeroCatalogKeys != effectiveHero
                 val shouldRefreshCatalogPresentation =
                     heroKeysChanged ||
                         previousState.heroSectionEnabled != prefs.heroSectionEnabled ||
@@ -225,7 +226,7 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
                         previousState.hideUnreleasedContent != prefs.hideUnreleasedContent ||
                         previousState.posterCardWidthDp != prefs.posterCardWidthDp ||
                         previousState.homeImdbRatingsVisibility != prefs.homeImdbRatingsVisibility
-                currentHeroCatalogKeys = prefs.heroCatalogKeys
+                currentHeroCatalogKeys = effectiveHero
                 // Reset focus state when layout changes so the outgoing
                 // layout's onDispose doesn't poison the incoming layout
                 // (e.g., Modern dispose saves hasSavedFocus=true right
@@ -240,7 +241,7 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
                     it.copy(
                         layoutPreferencesReady = true,
                         homeLayout = prefs.layout,
-                        heroCatalogKeys = prefs.heroCatalogKeys,
+                        heroCatalogKeys = effectiveHero,
                         heroSectionEnabled = prefs.heroSectionEnabled,
                         posterLabelsEnabled = effectivePosterLabelsEnabled,
                         catalogAddonNameEnabled = prefs.catalogAddonNameEnabled,
@@ -273,7 +274,7 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
                     // When hero catalog keys change, load any hero catalogs
                     // not yet in catalogsMap (e.g., after startup race or
                     // when user changes hero selection in settings).
-                    if (heroKeysChanged && prefs.heroCatalogKeys.isNotEmpty()) {
+                    if (heroKeysChanged && effectiveHero.isNotEmpty()) {
                         loadHeroCatalogsPipeline()
                     } else {
                         scheduleUpdateCatalogRows()

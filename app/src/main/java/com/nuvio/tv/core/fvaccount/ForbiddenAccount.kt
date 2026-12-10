@@ -164,11 +164,11 @@ class ForbiddenAccount @Inject constructor(
 
         // Written to the main profile's list directly: every profile uses it, and the normal
         // add/remove calls are ignored while a non-main profile is active.
-        // Catalogs come only from the account's own addons: the website's built-in "Streaming
-        // Services" catalogs are no longer added (and are removed if an older version added them).
-        // Kids profiles still load their age-filtered lists from the website directly.
+        // Plus the website's "Streaming Services" catalogs: they only feed the previews on top of
+        // Home (never Home rows or the Movies / TV Shows browse lists; see isCatalogDisabled and
+        // effectiveHeroKeys). Kids profiles load their age-filtered lists from the website too.
         val builtIn = "$siteUrl/catalogs/manifest.json"
-        val addons = remoteUrls.filterNot { key(it) == key(builtIn) }
+        val addons = remoteUrls.filterNot { key(it) == key(builtIn) } + builtIn
         addonPreferences.replaceMainProfileAddons(addons)
         return "Addons synced (${addons.size})."
     }
