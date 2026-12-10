@@ -205,12 +205,14 @@ internal data class ProfileJson(
     val profileBackgroundUrl: String? = null,
     val kidsAge: Int? = null
 ) {
+    // Forbidden Video: every profile (kids too) always uses the main profile's addons, which are
+    // the account's addons; a profile's own addon list is never used.
     fun toDomain() = UserProfile(
         id = id,
         name = name,
         avatarColorHex = avatarColorHex,
-        usesPrimaryAddons = usesPrimaryAddons,
-        usesPrimaryPlugins = usesPrimaryPlugins,
+        usesPrimaryAddons = usesPrimaryAddons || id != 1,
+        usesPrimaryPlugins = usesPrimaryPlugins || id != 1,
         avatarId = avatarId,
         avatarUrl = avatarUrl,
         profileBackgroundId = profileBackgroundId,

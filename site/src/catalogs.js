@@ -202,7 +202,7 @@ export async function handleCatalogs(request, env, ctx, url) {
   // The list is every TMDB result page in order, keeping only titles that have an IMDb id (and,
   // for kids, a US rating allowed for their age). `skip` counts into that list, so paging stays
   // right however many titles each TMDB page keeps. Each kept page is cached for 12 hours.
-  const job = { env, ctx, kind, type, age, budget: 44 };
+  const job = { env, ctx, kind, type, age, budget: 44, failures: 0 };
   const listKey = `${catalogId}/${genreId || "all"}/${age == null ? "any" : "age" + age}`;
   const want = skip + PAGE;
   const collected = [];
@@ -214,7 +214,10 @@ export async function handleCatalogs(request, env, ctx, url) {
     if (page >= kept.totalPages) break;
   }
   const metas = collected.slice(skip, want);
-  return out({ metas }, metas.length && complete ? 43200 : 300);
+  // Only cache a full answer for long; a partial one (lookups failed or ran out) is retried soon.
+  // An empty answer says why (clients ignore the extra field).
+  const why = metas.length ? {} : { reason: job.reason || (complete ? "no titles" : "incomplete"), failures: job.failures };
+  return out({ metas, ...why }, metas.length && complete && !job.failures ? 43200 : 120);
 }
 
 const MAX_TMDB_PAGES = 60;
@@ -222,7 +225,7 @@ const MAX_TMDB_PAGES = 60;
 /** One TMDB result page with the titles to keep, or null when this request can't finish it. */
 async function keptPage(job, listKey, params, page) {
   const cache = caches.default;
-  const key = new Request(`https://catalog-cache-v7.forbidden.invalid/${listKey}/${page}`);
+  const key = new Request(`https://catalog-cache-v8.forbidden.invalid/${listKey}/${page}`);
   if (job.budget-- <= 0) return null;
   const hit = await cache.match(key);
   if (hit) { try { return await hit.json(); } catch {} }
@@ -231,13 +234,16 @@ async function keptPage(job, listKey, params, page) {
   const discover = new URL(`https://api.themoviedb.org/3/discover/${job.kind}`);
   discover.search = new URLSearchParams({ ...params, page: String(page) }).toString();
   const r = await fetch(discover.toString());
-  if (!r.ok) return null;
+  if (!r.ok) { job.reason = `tmdb discover ${r.status}`; return null; }
   const data = await r.json();
   const results = (data.results || []).slice(0, PAGE);
   const totalPages = Math.min(data.total_pages || 0, 500);
 
+  const failuresBefore = job.failures;
   const infos = await titleInfos(job, results.map((t) => t.id));
   if (infos === null) return null;
+  // A title whose lookup failed (TMDB busy) isn't known yet: don't keep this page, try again later.
+  const pageIncomplete = job.failures > failuresBefore;
 
   const metas = [];
   for (const t of results) {
@@ -257,7 +263,7 @@ async function keptPage(job, listKey, params, page) {
     });
   }
   const kept = { metas, totalPages };
-  if (job.budget-- > 0) {
+  if (!pageIncomplete && job.budget-- > 0) {
     job.ctx.waitUntil(cache.put(key, new Response(JSON.stringify(kept), {
       headers: { "Cache-Control": "public, max-age=43200" },
     })));
@@ -285,9 +291,19 @@ async function titleInfos(job, ids) {
     } catch {}
   }
   const missing = ids.filter((id) => !infos.has(id));
-  if (missing.length > job.budget - 2) return null;
+  if (missing.length > job.budget - 2) { job.reason = `out of lookups (${missing.length} missing)`; return null; }
   job.budget -= missing.length;
-  const found = (await Promise.all(missing.map((id) => lookupTitle(env, kind, id)))).map((info, i) => [missing[i], info]);
+  // A few at a time, so busy kids rows don't trip TMDB's rate limit.
+  const looked = new Array(missing.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(6, missing.length) }, async () => {
+    while (next < missing.length) {
+      const i = next++;
+      looked[i] = await lookupTitle(env, kind, missing[i]);
+    }
+  }));
+  const found = looked.map((info, i) => [missing[i], info]);
+  job.failures += looked.filter((info) => !info).length;
   const saves = [];
   const ratingSaves = [];
   const now = Date.now();
