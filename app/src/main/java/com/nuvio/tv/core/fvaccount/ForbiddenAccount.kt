@@ -150,6 +150,7 @@ class ForbiddenAccount @Inject constructor(
             remote.optJSONObject(i)?.optString("url")?.takeIf { it.isNotBlank() }
         }
         val installed = addonRepository.getInstalledAddons().first()
+            .filterNot { key(manifestUrl(it.baseUrl)) == key("$siteUrl/catalogs/manifest.json") }
 
         if (remoteUrls.isEmpty()) {
             if (installed.isEmpty()) return "Signed in. Add addons on the website, then press Sync."
@@ -163,11 +164,13 @@ class ForbiddenAccount @Inject constructor(
 
         // Written to the main profile's list directly: every profile uses it, and the normal
         // add/remove calls are ignored while a non-main profile is active.
-        // Plus the website's own streaming-service catalogs (Netflix, Disney+, Paramount+ …), always.
+        // Catalogs come only from the account's own addons: the website's built-in "Streaming
+        // Services" catalogs are no longer added (and are removed if an older version added them).
+        // Kids profiles still load their age-filtered lists from the website directly.
         val builtIn = "$siteUrl/catalogs/manifest.json"
-        val withBuiltIn = if (remoteUrls.any { key(it) == key(builtIn) }) remoteUrls else remoteUrls + builtIn
-        addonPreferences.replaceMainProfileAddons(withBuiltIn)
-        return "Addons synced (${withBuiltIn.size})."
+        val addons = remoteUrls.filterNot { key(it) == key(builtIn) }
+        addonPreferences.replaceMainProfileAddons(addons)
+        return "Addons synced (${addons.size})."
     }
 
     private suspend fun call(method: String, path: String, body: String?, auth: Boolean): Result<JSONObject> =
