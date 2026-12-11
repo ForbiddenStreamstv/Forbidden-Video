@@ -158,7 +158,11 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
     // sources are still unknown when the first catalogs publish, and the hero
     // falls back to whichever catalog answered first. Read them before loading
     // so the hero only ever renders its own sources.
-    currentHeroCatalogKeys = effectiveHeroKeys(addons, layoutPreferenceDataStore.heroCatalogSelections.first())
+    currentHeroCatalogKeys = effectiveHeroKeys(
+        addons,
+        layoutPreferenceDataStore.heroCatalogSelections.first(),
+        kids = profileManager.activeProfile?.kidsAge != null,
+    )
 
     activeCatalogLoadSignature = signature
     catalogsLoadInProgress = true

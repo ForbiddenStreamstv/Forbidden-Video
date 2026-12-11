@@ -217,7 +217,11 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
                     prefs.posterLabelsEnabled
                 }
                 val previousState = _uiState.value
-                val effectiveHero = effectiveHeroKeys(addonsCache, prefs.heroCatalogKeys)
+                val effectiveHero = effectiveHeroKeys(
+                    addonsCache,
+                    prefs.heroCatalogKeys,
+                    kids = profileManager.activeProfile?.kidsAge != null,
+                )
                 val heroKeysChanged = currentHeroCatalogKeys != effectiveHero
                 val shouldRefreshCatalogPresentation =
                     heroKeysChanged ||

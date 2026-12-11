@@ -146,9 +146,11 @@ export function catalogManifest() {
     if (k.movie) catalogs.push(entry("movie", `fv-${k.id}-movie`, k.name));
     if (k.series) catalogs.push(entry("series", `fv-${k.id}-series`, k.name));
   }
+  // Kids Home rows (kids profiles only; the apps hide them for everyone else).
+  catalogs.push(...kidsManifestCatalogs());
   return {
     id: "com.forbiddenvideo.streaming",
-    version: "1.1.0",
+    version: "1.2.0",
     name: "Streaming Services",
     description: "What's on Netflix, Disney+, Prime Video, HBO Max, Hulu, Paramount+, Apple TV+, Peacock and the kids channels.",
     types: ["movie", "series"],
@@ -162,6 +164,9 @@ export function catalogManifest() {
 export async function handleCatalogs(request, env, ctx, url) {
   const path = url.pathname.replace(/^\/catalogs/, "");
   if (path === "/manifest.json") return out(catalogManifest(), 3600);
+  if (path === "/kids-status.json") return kidsStatus(env);
+  const kids = /^\/catalog\/(movie|series)\/(fvk-[a-z]+-(?:movie|series))(?:\/([^/]+))?\.json$/.exec(path);
+  if (kids) return handleKidsCatalog(env, ctx, kids[1], kids[2], kids[3]);
 
   // /catalog/{type}/{id}.json  or  /catalog/{type}/{id}/genre=Action&skip=40.json
   const m = /^\/catalog\/(movie|series)\/(fv-[a-z]+-(?:movie|series))(?:\/([^/]+))?\.json$/.exec(path);
@@ -183,7 +188,7 @@ export async function handleCatalogs(request, env, ctx, url) {
 
   const kind = type === "movie" ? "movie" : "tv";
   const params = {
-    api_key: env.TMDB_API_KEY,
+    ...tmdbKeyParam(env),
     sort_by: "popularity.desc",
     include_adult: "false",
     language: "en-US",
@@ -233,8 +238,13 @@ async function keptPage(job, listKey, params, page) {
   if (job.budget-- <= 0) return null;
   const discover = new URL(`https://api.themoviedb.org/3/discover/${job.kind}`);
   discover.search = new URLSearchParams({ ...params, page: String(page) }).toString();
-  const r = await fetch(discover.toString());
-  if (!r.ok) { job.reason = `tmdb discover ${r.status}`; return null; }
+  const r = await fetch(discover.toString(), { headers: tmdbHeaders(job.env) });
+  if (!r.ok) {
+    let msg = "";
+    try { msg = (await r.json()).status_message || ""; } catch {}
+    job.reason = `tmdb discover ${r.status}${msg ? ": " + msg : ""}`;
+    return null;
+  }
   const data = await r.json();
   const results = (data.results || []).slice(0, PAGE);
   const totalPages = Math.min(data.total_pages || 0, 500);
@@ -336,7 +346,8 @@ async function lookupTitle(env, kind, tmdbId) {
   const append = kind === "movie" ? "external_ids,release_dates" : "external_ids,content_ratings";
   let j;
   try {
-    const r = await fetch(`https://api.themoviedb.org/3/${kind}/${tmdbId}?api_key=${env.TMDB_API_KEY}&append_to_response=${append}`);
+    const q = new URLSearchParams({ ...tmdbKeyParam(env), append_to_response: append });
+    const r = await fetch(`https://api.themoviedb.org/3/${kind}/${tmdbId}?${q}`, { headers: tmdbHeaders(env) });
     if (!r.ok) return null;
     j = await r.json();
   } catch { return null; }
@@ -366,4 +377,249 @@ function out(data, maxAge, status = 200) {
       "Cache-Control": maxAge ? `public, max-age=${maxAge}` : "no-store",
     },
   });
+}
+
+
+/** TMDB accepts a v3 API key as ?api_key= or a v4 read access token (eyJ…) as a Bearer header. */
+function tmdbKey(env) { return String(env.TMDB_API_KEY || "").trim(); }
+function tmdbKeyParam(env) { const k = tmdbKey(env); return k.startsWith("eyJ") ? {} : { api_key: k }; }
+function tmdbHeaders(env) { const k = tmdbKey(env); return k.startsWith("eyJ") ? { Authorization: "Bearer " + k, Accept: "application/json" } : { Accept: "application/json" }; }
+
+// ---------------------------------------------------------------------------------------------
+// Kids Home rows (catalog ids fvk-<row>-<type>). Kids profiles show only these rows; grown-up
+// profiles never do. Each row is built ahead of time for every age group by a scheduled job
+// (kidsBuildTick, every minute) and kept in D1, so a kids Home page opens full: up to
+// KIDS_TARGET posters per row, all rated for the age group. While a list is still being built
+// for the first time, the row falls back to building its first page on request.
+// ---------------------------------------------------------------------------------------------
+
+const KIDS_AGES = [3, 5, 8, 11];
+const KIDS_TARGET = 120;        // posters kept per row
+const KIDS_MAX_PAGES = 30;      // TMDB pages looked at per row
+const KIDS_PAGE = 100;          // posters per request (apps page with skip)
+const KIDS_REFRESH_MS = 6 * 3600 * 1000;
+const KIDS_MOVIE_GENRES = "10751|16";
+const KIDS_SERIES_GENRES = "10762|10751|16";
+const KIDS_NEVER = "27,53,80,10752"; // horror, thriller, crime, war
+
+// Order = order on the kids Home page. `ages` limits a row to some age groups.
+const KIDS_ROWS = [
+  { id: "popular", type: "movie", name: "Popular", p: () => ({ with_genres: KIDS_MOVIE_GENRES }) },
+  { id: "popular", type: "series", name: "Popular", p: () => ({ with_genres: KIDS_SERIES_GENRES }) },
+  { id: "episodes", type: "series", name: "New Episodes This Week",
+    p: () => ({ with_genres: KIDS_SERIES_GENRES, "air_date.gte": daysAgo(7), "air_date.lte": daysAgo(0) }) },
+  { id: "new", type: "movie", name: "New This Year",
+    p: () => ({ with_genres: KIDS_MOVIE_GENRES, "primary_release_date.gte": daysAgo(365), "primary_release_date.lte": daysAgo(0), "vote_count.gte": "5" }) },
+  { id: "new", type: "series", name: "New This Year",
+    p: () => ({ with_genres: KIDS_SERIES_GENRES, "first_air_date.gte": daysAgo(365), "first_air_date.lte": daysAgo(0) }) },
+  { id: "preschool", type: "series", name: "Preschool Favorites", ages: [3, 5],
+    p: () => ({ with_genres: "10762|16", certification: "TV-Y" }) },
+  { id: "animated", type: "movie", name: "Animated", p: () => ({ with_genres: "16" }) },
+  { id: "cartoons", type: "series", name: "Cartoons", p: () => ({ with_genres: "16" }) },
+  { id: "family", type: "movie", name: "Family Movie Night", p: () => ({ with_genres: "10751" }) },
+  { id: "top", type: "movie", name: "Top Rated",
+    p: () => ({ with_genres: KIDS_MOVIE_GENRES, sort_by: "vote_average.desc", "vote_count.gte": "300" }) },
+  { id: "top", type: "series", name: "Top Rated",
+    p: () => ({ with_genres: KIDS_SERIES_GENRES, sort_by: "vote_average.desc", "vote_count.gte": "50" }) },
+  { id: "superheroes", type: "movie", name: "Superheroes", ages: [8, 11], p: () => ({ with_keywords: "9715" }) },
+  { id: "superheroes", type: "series", name: "Superheroes", ages: [8, 11], p: () => ({ with_keywords: "9715" }) },
+  { id: "adventure", type: "movie", name: "Adventures", p: () => ({ with_genres: "12" }) },
+  { id: "adventure", type: "series", name: "Adventures", p: () => ({ with_genres: "10759" }) },
+  { id: "action", type: "movie", name: "Action", ages: [11], p: () => ({ with_genres: "28" }) },
+  { id: "funny", type: "movie", name: "Funny Stuff", p: () => ({ with_genres: "35" }) },
+  { id: "funny", type: "series", name: "Funny Stuff", p: () => ({ with_genres: "35" }) },
+  { id: "magic", type: "movie", name: "Fantasy & Magic", p: () => ({ with_genres: "14" }) },
+  { id: "magic", type: "series", name: "Fantasy & Magic", p: () => ({ with_genres: "10765" }) },
+  { id: "music", type: "movie", name: "Music & Sing-Along", p: () => ({ with_genres: "10402" }) },
+];
+
+function kidsRow(catalogId, type) {
+  return KIDS_ROWS.find((r) => catalogId === `fvk-${r.id}-${r.type}` && r.type === type) || null;
+}
+
+function kidsRowAllowed(row, age) {
+  return !row.ages || row.ages.includes(age);
+}
+
+/** TMDB discover parameters for a kids row and age group (always age-limited). */
+function kidsParams(env, row, age) {
+  const params = {
+    ...tmdbKeyParam(env),
+    sort_by: "popularity.desc",
+    include_adult: "false",
+    language: "en-US",
+    without_genres: KIDS_NEVER,
+    certification_country: "US",
+    certification: ratingsForAge(row.type, age).join("|"),
+    ...row.p(),
+  };
+  return params;
+}
+
+function kidsKey(row, age) {
+  return `${row.id}-${row.type}-${age}`;
+}
+
+function kidsManifestCatalogs() {
+  return KIDS_ROWS.map((r) => ({
+    type: r.type,
+    id: `fvk-${r.id}-${r.type}`,
+    name: r.name,
+    extra: [{ name: "age" }, { name: "skip" }],
+    extraSupported: ["age", "skip"],
+  }));
+}
+
+async function ensureKidsTable(env) {
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS kids_lists (key TEXT PRIMARY KEY, metas TEXT, building TEXT, built_at INTEGER, updated_at INTEGER)"
+  ).run();
+}
+
+/** A kids row request: the pre-built list, or (until it exists) its first page built now. */
+async function handleKidsCatalog(env, ctx, type, catalogId, extraStr) {
+  const row = kidsRow(catalogId, type);
+  if (!row) return out({ metas: [] }, 3600);
+  const extra = new URLSearchParams(extraStr ? decodeURIComponent(extraStr) : "");
+  const skip = Math.max(0, parseInt(extra.get("skip") || "0", 10) || 0);
+  const ageStr = extra.get("age");
+  const age = ageStr != null && /^\d{1,2}$/.test(ageStr) ? ageGroup(parseInt(ageStr, 10)) : 11;
+  if (!kidsRowAllowed(row, age)) return out({ metas: [] }, 3600);
+
+  if (env.DB) {
+    try {
+      const hit = await env.DB.prepare("SELECT metas FROM kids_lists WHERE key = ?").bind(kidsKey(row, age)).first();
+      const metas = hit && hit.metas ? JSON.parse(hit.metas) : null;
+      if (metas) return out({ metas: metas.slice(skip, skip + KIDS_PAGE) }, 1800);
+    } catch {}
+  }
+  // Not built yet: build what fits in this request (the scheduled job fills in the rest).
+  if (!env.TMDB_API_KEY) return out({ metas: [] }, 60);
+  const job = { env, ctx, kind: type === "movie" ? "movie" : "tv", type, age, budget: 44, failures: 0 };
+  const params = kidsParams(env, row, age);
+  const listKey = `fvk-${kidsKey(row, age)}`;
+  const want = skip + PAGE;
+  const collected = [];
+  for (let page = 1; page <= KIDS_MAX_PAGES && collected.length < want; page++) {
+    const kept = await keptPage(job, listKey, params, page);
+    if (kept === null) break;
+    collected.push(...kept.metas);
+    if (page >= kept.totalPages) break;
+  }
+  const metas = collected.slice(skip, want);
+  const why = metas.length ? {} : { reason: job.reason || "building", failures: job.failures };
+  return out({ metas, ...why }, 120);
+}
+
+/**
+ * Scheduled job: builds the kids lists a little at a time (a request can only make ~50 outside
+ * calls). Unbuilt lists first, then lists older than KIDS_REFRESH_MS; a list being rebuilt keeps
+ * serving its old posters until the new copy is complete.
+ */
+export async function kidsBuildTick(env, ctx) {
+  if (!env.DB || !env.TMDB_API_KEY) return;
+  await ensureKidsTable(env);
+  const all = [];
+  for (const row of KIDS_ROWS) for (const age of KIDS_AGES) if (kidsRowAllowed(row, age)) all.push({ row, age, key: kidsKey(row, age) });
+  const state = new Map();
+  const rows = await env.DB.prepare("SELECT key, built_at, building IS NOT NULL AS busy FROM kids_lists").all();
+  for (const r of rows.results || []) state.set(r.key, r);
+  const now = Date.now();
+  const todo = all
+    .map((l) => ({ ...l, s: state.get(l.key) }))
+    .filter((l) => !l.s || l.s.busy || !l.s.built_at || now - l.s.built_at > KIDS_REFRESH_MS)
+    .sort((a, b) => {
+      const rank = (l) => (l.s && l.s.busy ? 0 : !l.s || !l.s.built_at ? 1 : 2);
+      return rank(a) - rank(b) || ((a.s && a.s.built_at) || 0) - ((b.s && b.s.built_at) || 0);
+    });
+  const job = { env, ctx, budget: 40, failures: 0 };
+  for (const list of todo) {
+    if (job.budget < 6) break;
+    const done = await kidsBuildSome(job, list);
+    if (!done) break; // ran out of calls part-way: carry on next minute
+  }
+}
+
+/** Works on one list until it's finished (true) or this run is out of calls (false). */
+async function kidsBuildSome(job, { row, age, key }) {
+  const { env } = job;
+  job.budget--;
+  const cur = await env.DB.prepare("SELECT building FROM kids_lists WHERE key = ?").bind(key).first();
+  let b = cur && cur.building ? JSON.parse(cur.building) : { page: 1, metas: [], totalPages: 1, seen: [] };
+  const seen = new Set(b.seen || []);
+  const params = kidsParams(env, row, age);
+  const kind = row.type === "movie" ? "movie" : "tv";
+  let finished = false;
+  while (job.budget > 4) {
+    if (b.metas.length >= KIDS_TARGET || b.page > Math.min(KIDS_MAX_PAGES, b.totalPages)) { finished = true; break; }
+    const page = await kidsPage({ ...job, kind, type: row.type, age }, params, b.page, job);
+    if (page === null) break;
+    for (const m of page.metas) if (!seen.has(m.id)) { seen.add(m.id); b.metas.push(m); }
+    b.totalPages = page.totalPages;
+    b.page++;
+  }
+  job.budget--;
+  if (finished) {
+    await env.DB.prepare(
+      "INSERT INTO kids_lists (key, metas, building, built_at, updated_at) VALUES (?, ?, NULL, ?, ?) " +
+      "ON CONFLICT(key) DO UPDATE SET metas = excluded.metas, building = NULL, built_at = excluded.built_at, updated_at = excluded.updated_at"
+    ).bind(key, JSON.stringify(b.metas.slice(0, KIDS_TARGET)), Date.now(), Date.now()).run();
+    return true;
+  }
+  b.seen = [...seen];
+  await env.DB.prepare(
+    "INSERT INTO kids_lists (key, metas, building, built_at, updated_at) VALUES (?, NULL, ?, NULL, ?) " +
+    "ON CONFLICT(key) DO UPDATE SET building = excluded.building, updated_at = excluded.updated_at"
+  ).bind(key, JSON.stringify(b), Date.now()).run();
+  return false;
+}
+
+/** One TMDB page for the builder (no page cache), or null when this run is out of calls. */
+async function kidsPage(pageJob, params, page, shared) {
+  if (shared.budget-- <= 0) return null;
+  const discover = new URL(`https://api.themoviedb.org/3/discover/${pageJob.kind}`);
+  discover.search = new URLSearchParams({ ...params, page: String(page) }).toString();
+  const r = await fetch(discover.toString(), { headers: tmdbHeaders(pageJob.env) });
+  if (!r.ok) return null;
+  const data = await r.json();
+  const results = (data.results || []).slice(0, PAGE);
+  const totalPages = Math.min(data.total_pages || 0, 500);
+  // titleInfos spends from the shared budget.
+  const infoJob = { env: pageJob.env, ctx: pageJob.ctx, kind: pageJob.kind, get budget() { return shared.budget; }, set budget(v) { shared.budget = v; }, failures: 0 };
+  const infos = await titleInfos(infoJob, results.map((t) => t.id));
+  if (infos === null || infoJob.failures) return null; // try this page again next run
+  const metas = [];
+  for (const t of results) {
+    const info = infos.get(t.id);
+    if (!info || !info.imdb) continue;
+    if (!allowedForAge(info.cert, pageJob.age)) continue;
+    if (!t.poster_path) continue;
+    metas.push({
+      id: info.imdb,
+      type: pageJob.type,
+      name: t.title || t.name,
+      poster: IMG + "w500" + t.poster_path,
+      background: t.backdrop_path ? IMG + "w1280" + t.backdrop_path : undefined,
+      description: t.overview || undefined,
+      releaseInfo: (t.release_date || t.first_air_date || "").slice(0, 4) || undefined,
+      genres: genreNames(t.genre_ids),
+      certification: info.cert || undefined,
+    });
+  }
+  return { metas, totalPages };
+}
+
+/** /catalogs/kids-status.json: how far the kids lists are built (no personal data). */
+async function kidsStatus(env) {
+  const total = KIDS_ROWS.reduce((n, r) => n + KIDS_AGES.filter((a) => kidsRowAllowed(r, a)).length, 0);
+  try {
+    await ensureKidsTable(env);
+    const r = await env.DB.prepare(
+      "SELECT COUNT(*) AS built, MIN(built_at) AS oldest, SUM(CASE WHEN building IS NOT NULL THEN 1 ELSE 0 END) AS building FROM kids_lists WHERE metas IS NOT NULL"
+    ).first();
+    const sizes = await env.DB.prepare("SELECT key, json_array_length(metas) AS n FROM kids_lists WHERE metas IS NOT NULL ORDER BY key").all();
+    return out({ lists: total, built: r.built, rebuilding: r.building, oldestBuiltAt: r.oldest, sizes: Object.fromEntries((sizes.results || []).map((x) => [x.key, x.n])) }, 0);
+  } catch (e) {
+    return out({ lists: total, built: 0, error: String(e).slice(0, 200) }, 0);
+  }
 }

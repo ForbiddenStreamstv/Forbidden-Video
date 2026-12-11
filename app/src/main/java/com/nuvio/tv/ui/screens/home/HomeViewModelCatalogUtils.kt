@@ -342,9 +342,12 @@ internal fun HomeViewModel.isCatalogDisabled(
     catalogId: String,
     catalogName: String
 ): Boolean {
-    // Forbidden Video: the website's streaming catalogs only feed the previews on top of Home,
-    // never Home rows (the hero loads them anyway; see effectiveHeroKeys).
-    if (com.nuvio.tv.data.repository.KidsSiteCatalogs.isSiteCatalog(addonBaseUrl)) return true
+    // Forbidden Video: kids profiles show only the website's kids rows (fvk-*: pre-built, age-rated);
+    // grown-up profiles never see those, and the website's streaming catalogs only feed the
+    // previews on top of Home, never Home rows (see effectiveHeroKeys).
+    val site = com.nuvio.tv.data.repository.KidsSiteCatalogs.isSiteCatalog(addonBaseUrl)
+    if (profileManager.activeProfile?.kidsAge != null) return !(site && catalogId.startsWith("fvk-"))
+    if (site) return true
     if (disableCatalogKey(addonBaseUrl, type, catalogId, catalogName) in disabledHomeCatalogKeys) {
         return true
     }
@@ -442,12 +445,14 @@ private fun findOwnerAfter(order: List<String>, index: Int, owners: Map<String, 
  * Forbidden Video: the previews on top of Home come from the website's streaming catalogs
  * whenever they're installed; otherwise from the catalogs picked in Layout settings.
  */
-internal fun effectiveHeroKeys(addons: List<Addon>, selected: List<String>): List<String> {
+internal fun effectiveHeroKeys(addons: List<Addon>, selected: List<String>, kids: Boolean = false): List<String> {
+    // Kids: the Popular kids rows. Everyone else: the streaming-service catalogs.
     val site = addons
         .filter { com.nuvio.tv.data.repository.KidsSiteCatalogs.isSiteCatalog(it.baseUrl) }
         .flatMap { addon ->
             addon.catalogs
                 .filter { (it.apiType == "movie" || it.apiType == "series") && !it.isSearchOnlyCatalog() }
+                .filter { if (kids) it.id.startsWith("fvk-popular-") else !it.id.startsWith("fvk-") }
                 .map { catalog -> catalogRowLegacyKey(addon.id, catalog.apiType, catalog.id) }
         }
     return site.ifEmpty { selected }
