@@ -348,6 +348,10 @@ internal fun HomeViewModel.isCatalogDisabled(
     val site = com.nuvio.tv.data.repository.KidsSiteCatalogs.isSiteCatalog(addonBaseUrl)
     if (profileManager.activeProfile?.kidsAge != null) return !(site && catalogId.startsWith("fvk-"))
     if (site) return true
+    // Debrid-account rows (Premiumize, TorBox — e.g. Torrentio's "your downloads" catalogs) never show on Home.
+    if (listOf(addonId, catalogId, catalogName).any { f -> listOf("premiumize", "torbox").any { f.contains(it, ignoreCase = true) } }) {
+        return true
+    }
     if (disableCatalogKey(addonBaseUrl, type, catalogId, catalogName) in disabledHomeCatalogKeys) {
         return true
     }
