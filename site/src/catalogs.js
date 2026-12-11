@@ -394,8 +394,8 @@ function tmdbHeaders(env) { const k = tmdbKey(env); return k.startsWith("eyJ") ?
 // ---------------------------------------------------------------------------------------------
 
 const KIDS_AGES = [3, 5, 8, 11];
-const KIDS_TARGET = 300;        // posters kept per row
-const KIDS_MAX_PAGES = 40;      // TMDB pages looked at per row
+const KIDS_TARGET = 500;        // posters kept per row
+const KIDS_MAX_PAGES = 60;      // TMDB pages looked at per row
 const KIDS_PAGE = 100;          // posters per request (apps page with skip)
 const KIDS_REFRESH_MS = 12 * 3600 * 1000;
 const KIDS_MOVIE_GENRES = "10751|16";
@@ -439,13 +439,24 @@ const KIDS_ROWS = [
     p: () => ({ with_genres: KM, sort_by: "vote_average.desc", "vote_count.gte": "300" }) },
   { id: "top", type: "series", name: "Top Rated",
     p: () => ({ with_genres: KS, sort_by: "vote_average.desc", "vote_count.gte": "50" }) },
-  // Kids channels (shows that aired there).
-  { id: "disneychannel", type: "series", name: "Disney Channel", p: () => ({ with_networks: "54" }) },
-  { id: "disneyjunior", type: "series", name: "Disney Junior", p: () => ({ with_networks: "281" }) },
-  { id: "nickjr", type: "series", name: "Nick Jr.", p: () => ({ with_networks: "35" }) },
-  { id: "nickelodeon", type: "series", name: "Nickelodeon", p: () => ({ with_networks: "13" }) },
-  { id: "cartoonnetwork", type: "series", name: "Cartoon Network", p: () => ({ with_networks: "56" }) },
-  { id: "pbskids", type: "series", name: "PBS Kids", p: () => ({ with_networks: "14", with_genres: KS }) },
+  // Kids channels (shows that first aired there). Network ids are looked up on TMDB by name from a
+  // show known to air there (kidsNetworkIds); `id` is only used if that lookup finds nothing.
+  { id: "nickelodeon", type: "series", name: "Nickelodeon", net: { names: ["Nickelodeon"], anchors: ["SpongeBob SquarePants", "The Loud House"], id: "13" } },
+  { id: "nickjr", type: "series", name: "Nick Jr.", net: { names: ["Nick Jr.", "Nick Jr"], anchors: ["Team Umizoomi", "Bubble Guppies", "Blaze and the Monster Machines"], id: "35" } },
+  { id: "nicktoons", type: "series", name: "Nicktoons", net: { names: ["Nicktoons"], anchors: ["Wild Grinders", "Robot and Monster", "Kappa Mikey"] } },
+  { id: "noggin", type: "series", name: "Noggin", net: { names: ["Noggin"], anchors: ["Oobi", "Jack's Big Music Show", "Pinky Dinky Doo"] } },
+  { id: "disneychannel", type: "series", name: "Disney Channel", net: { names: ["Disney Channel"], anchors: ["Hannah Montana", "Phineas and Ferb"], id: "54" } },
+  { id: "disneyjunior", type: "series", name: "Disney Junior", net: { names: ["Disney Junior"], anchors: ["Doc McStuffins", "Sofia the First", "Mickey Mouse Funhouse"], id: "281" } },
+  { id: "disneyxd", type: "series", name: "Disney XD", net: { names: ["Disney XD"], anchors: ["Star Wars Rebels", "Kickin' It", "Lab Rats"] } },
+  { id: "cartoonnetwork", type: "series", name: "Cartoon Network", net: { names: ["Cartoon Network"], anchors: ["Adventure Time", "The Amazing World of Gumball"], id: "56" } },
+  { id: "boomerang", type: "series", name: "Boomerang", net: { names: ["Boomerang"], anchors: ["Bunnicula", "New Looney Tunes", "Scooby-Doo and Guess Who?"] } },
+  { id: "cartoonito", type: "series", name: "Cartoonito", net: { names: ["Cartoonito"], anchors: ["Bugs Bunny Builders", "Batwheels", "Mecha Builders"] } },
+  { id: "pbskids", type: "series", name: "PBS Kids", net: { names: ["PBS Kids", "PBS KIDS"], anchors: ["Daniel Tiger's Neighborhood", "Wild Kratts", "Molly of Denali"], id: "14" }, p: () => ({ with_genres: KS }) },
+  { id: "universalkids", type: "series", name: "Universal Kids & Sprout", net: { names: ["Universal Kids", "Sprout", "PBS Kids Sprout"], anchors: ["Top Chef Junior", "The Chica Show", "Nina's World", "Floogals"] } },
+  { id: "discoveryfamily", type: "series", name: "Discovery Family & The Hub", net: { names: ["Discovery Family", "Hub Network", "The Hub", "Discovery Kids"], anchors: ["My Little Pony: Friendship Is Magic", "Littlest Pet Shop", "Transformers: Rescue Bots"] } },
+  { id: "cbeebies", type: "series", name: "CBeebies", net: { names: ["CBeebies"], anchors: ["Hey Duggee", "In the Night Garden", "Teletubbies"] } },
+  { id: "foxkids", type: "series", name: "Fox Kids", net: { names: ["Fox Kids", "FOX Kids"], anchors: ["Mighty Morphin Power Rangers", "X-Men", "Goosebumps", "Bobby's World"] } },
+  { id: "kidswb", type: "series", name: "Kids' WB", net: { names: ["Kids' WB", "Kids WB", "Kids' WB!"], anchors: ["Batman Beyond", "Static Shock", "Jackie Chan Adventures", "Xiaolin Showdown"] } },
   { id: "superheroes", type: "movie", name: "Superheroes", ages: OLDER, p: () => ({ with_keywords: "9715" }) },
   { id: "superheroes", type: "series", name: "Superheroes", ages: OLDER, p: () => ({ with_keywords: "9715" }) },
   { id: "teamups", type: "movie", name: "Superhero Team-Ups", ages: OLDER, kw: ["superhero team"], p: () => ({}) },
@@ -520,6 +531,32 @@ async function kidsKeywordIds(env, names) {
   return ids.join("|");
 }
 
+/**
+ * TMDB network ids for a kids channel row ("id|id"), found by name from the networks of shows known
+ * to air there (TMDB has no network search). Looked up once, kept in D1 kids_keywords as "net:<name>".
+ */
+async function kidsNetworkIds(env, net) {
+  const cacheKey = `net:${net.names[0]}`;
+  let hit = null;
+  try { hit = await env.DB.prepare("SELECT ids FROM kids_keywords WHERE name = ?").bind(cacheKey).first(); } catch {}
+  if (hit) return hit.ids || net.id || "";
+  const want = new Set(net.names.map((n) => n.toLowerCase()));
+  const found = new Set();
+  for (const anchor of net.anchors) {
+    const q = new URLSearchParams({ ...tmdbKeyParam(env), query: anchor });
+    const r = await fetch(`https://api.themoviedb.org/3/search/tv?${q}`, { headers: tmdbHeaders(env) });
+    if (!r.ok) throw new Error(`network search ${r.status}`);
+    const show = ((await r.json()).results || [])[0];
+    if (!show) continue;
+    const d = await fetch(`https://api.themoviedb.org/3/tv/${show.id}?${new URLSearchParams(tmdbKeyParam(env))}`, { headers: tmdbHeaders(env) });
+    if (!d.ok) throw new Error(`network show ${d.status}`);
+    for (const n of (await d.json()).networks || []) if (want.has((n.name || "").toLowerCase())) found.add(String(n.id));
+  }
+  const ids = [...found].join("|");
+  await env.DB.prepare("INSERT OR REPLACE INTO kids_keywords (name, ids) VALUES (?, ?)").bind(cacheKey, ids).run();
+  return ids || net.id || "";
+}
+
 /** TMDB discover parameters for a kids row and age group (always age-limited). */
 async function kidsParams(env, row, age) {
   const params = {
@@ -530,8 +567,13 @@ async function kidsParams(env, row, age) {
     without_genres: KIDS_NEVER,
     certification_country: "US",
     certification: ratingsForAge(row.type, age).join("|"),
-    ...row.p(),
+    ...(row.p ? row.p() : {}),
   };
+  if (row.net) {
+    const ids = await kidsNetworkIds(env, row.net);
+    if (!ids) return null; // network not found on TMDB: an empty row
+    params.with_networks = ids;
+  }
   if (row.kw) {
     const kw = await kidsKeywordIds(env, row.kw);
     if (!kw) return null; // no such keywords on TMDB: an empty row
@@ -580,7 +622,7 @@ async function handleKidsCatalog(env, ctx, type, catalogId, extraStr) {
   }
   // Not built yet: build what fits in this request (the scheduled job fills in the rest).
   if (!env.TMDB_API_KEY) return out({ metas: [] }, 60);
-  const job = { env, ctx, kind: type === "movie" ? "movie" : "tv", type, age, budget: 44, failures: 0 };
+  const job = { env, ctx, kind: type === "movie" ? "movie" : "tv", type, age, budget: 40, failures: 0 };
   const params = await kidsParams(env, row, age);
   if (!params) return out({ metas: [] }, 3600);
   const listKey = `fvk-${kidsKey(row, age)}`;
@@ -602,11 +644,14 @@ async function handleKidsCatalog(env, ctx, type, catalogId, extraStr) {
  * calls). Unbuilt lists first, then lists older than KIDS_REFRESH_MS; a list being rebuilt keeps
  * serving its old posters until the new copy is complete.
  */
-export async function kidsBuildTick(env, ctx) {
+export async function kidsBuildTick(env, ctx, shard = 0, shards = 1) {
   if (!env.DB || !env.TMDB_API_KEY) return;
   await ensureKidsTable(env);
   const all = [];
-  for (const row of KIDS_ROWS) for (const age of KIDS_AGES) if (kidsRowAllowed(row, age)) all.push({ row, age, key: kidsKey(row, age) });
+  for (const row of KIDS_ROWS) for (const age of KIDS_AGES) {
+    const key = kidsKey(row, age);
+    if (kidsRowAllowed(row, age) && kidsShard(key, shards) === shard) all.push({ row, age, key });
+  }
   const state = new Map();
   const rows = await env.DB.prepare("SELECT key, built_at, building IS NOT NULL AS busy FROM kids_lists").all();
   for (const r of rows.results || []) state.set(r.key, r);
@@ -626,6 +671,13 @@ export async function kidsBuildTick(env, ctx) {
   }
 }
 
+/** Which of the scheduled runs builds a list (several run side by side, each on its own lists). */
+function kidsShard(key, shards) {
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  return h % shards;
+}
+
 /** Works on one list until it's finished (true) or this run is out of calls (false). */
 async function kidsBuildSome(job, { row, age, key }) {
   const { env } = job;
@@ -633,7 +685,7 @@ async function kidsBuildSome(job, { row, age, key }) {
   const cur = await env.DB.prepare("SELECT building FROM kids_lists WHERE key = ?").bind(key).first();
   let b = cur && cur.building ? JSON.parse(cur.building) : { page: 1, metas: [], totalPages: 1, seen: [] };
   const seen = new Set(b.seen || []);
-  job.budget -= row.kw ? row.kw.length : 0;
+  job.budget -= (row.kw ? row.kw.length : 0) + (row.net ? 2 * row.net.anchors.length : 0);
   const params = await kidsParams(env, row, age);
   const kind = row.type === "movie" ? "movie" : "tv";
   let finished = !params; // no keywords found: store an empty row

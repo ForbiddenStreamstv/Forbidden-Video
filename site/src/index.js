@@ -5,6 +5,9 @@ import app from "./worker.js";
 import { gate } from "./gate.js";
 import { tmdbProxy } from "./tmdb.js";
 import { handleCatalogs, kidsBuildTick } from "./catalogs.js";
+
+// Every-minute schedules (all five run side by side; each builds its own share of the kids lists).
+const KIDS_CRONS = ["* * * * *", "*/1 * * * *", "0-59 * * * *", "0-59/1 * * * *", "* 0-23 * * *"];
 import { handleRatings } from "./ratings.js";
 import { handleBackup } from "./backup.js";
 import { handleParty, PartyRoom, partyInvitePage } from "./party.js";
@@ -24,7 +27,7 @@ const RAW = "https://raw.githubusercontent.com/ForbiddenStreamstv/Forbidden-Vide
 export default {
   // Every minute: build a bit more of the kids Home lists (see catalogs.js). Cron "* * * * *".
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(kidsBuildTick(env, ctx).catch(() => {}));
+    ctx.waitUntil(kidsBuildTick(env, ctx, Math.max(0, KIDS_CRONS.indexOf(event.cron)), KIDS_CRONS.length).catch(() => {}));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
