@@ -394,35 +394,61 @@ function tmdbHeaders(env) { const k = tmdbKey(env); return k.startsWith("eyJ") ?
 // ---------------------------------------------------------------------------------------------
 
 const KIDS_AGES = [3, 5, 8, 11];
-const KIDS_TARGET = 120;        // posters kept per row
-const KIDS_MAX_PAGES = 30;      // TMDB pages looked at per row
+const KIDS_TARGET = 300;        // posters kept per row
+const KIDS_MAX_PAGES = 40;      // TMDB pages looked at per row
 const KIDS_PAGE = 100;          // posters per request (apps page with skip)
-const KIDS_REFRESH_MS = 6 * 3600 * 1000;
+const KIDS_REFRESH_MS = 12 * 3600 * 1000;
 const KIDS_MOVIE_GENRES = "10751|16";
 const KIDS_SERIES_GENRES = "10762|10751|16";
 const KIDS_NEVER = "27,53,80,10752"; // horror, thriller, crime, war
 
-// Order = order on the kids Home page. `ages` limits a row to some age groups.
+// Order = order on the kids Home page. `ages` limits a row to some age groups; `months`
+// (0 = January) to part of the year. `kw` = TMDB keyword names, looked up once and cached.
+const KM = KIDS_MOVIE_GENRES;
+const KS = KIDS_SERIES_GENRES;
+const OLDER = [8, 11];
+const svc = (provider) => ({ with_watch_providers: provider, watch_region: "US", with_watch_monetization_types: "flatrate" });
 const KIDS_ROWS = [
-  { id: "popular", type: "movie", name: "Popular", p: () => ({ with_genres: KIDS_MOVIE_GENRES }) },
-  { id: "popular", type: "series", name: "Popular", p: () => ({ with_genres: KIDS_SERIES_GENRES }) },
+  { id: "popular", type: "movie", name: "Popular", p: () => ({ with_genres: KM }) },
+  { id: "popular", type: "series", name: "Popular", p: () => ({ with_genres: KS }) },
   { id: "episodes", type: "series", name: "New Episodes This Week",
-    p: () => ({ with_genres: KIDS_SERIES_GENRES, "air_date.gte": daysAgo(7), "air_date.lte": daysAgo(0) }) },
+    p: () => ({ with_genres: KS, "air_date.gte": daysAgo(7), "air_date.lte": daysAgo(0) }) },
   { id: "new", type: "movie", name: "New This Year",
-    p: () => ({ with_genres: KIDS_MOVIE_GENRES, "primary_release_date.gte": daysAgo(365), "primary_release_date.lte": daysAgo(0), "vote_count.gte": "5" }) },
+    p: () => ({ with_genres: KM, "primary_release_date.gte": daysAgo(365), "primary_release_date.lte": daysAgo(0), "vote_count.gte": "5" }) },
   { id: "new", type: "series", name: "New This Year",
-    p: () => ({ with_genres: KIDS_SERIES_GENRES, "first_air_date.gte": daysAgo(365), "first_air_date.lte": daysAgo(0) }) },
+    p: () => ({ with_genres: KS, "first_air_date.gte": daysAgo(365), "first_air_date.lte": daysAgo(0) }) },
+  { id: "christmas", type: "movie", name: "Christmas & Holidays", months: [10, 11], kw: ["christmas", "holiday"], p: () => ({}) },
+  { id: "christmas", type: "series", name: "Christmas & Holidays", months: [10, 11], kw: ["christmas", "holiday"], p: () => ({}) },
   { id: "preschool", type: "series", name: "Preschool Favorites", ages: [3, 5],
     p: () => ({ with_genres: "10762|16", certification: "TV-Y" }) },
+  // Kids titles on each streaming service.
+  { id: "netflix", type: "movie", name: "Kids on Netflix", p: () => ({ with_genres: KM, ...svc("8") }) },
+  { id: "netflix", type: "series", name: "Kids on Netflix", p: () => ({ with_genres: KS, ...svc("8") }) },
+  { id: "disneyplus", type: "movie", name: "Kids on Disney+", p: () => ({ with_genres: KM, ...svc("337") }) },
+  { id: "disneyplus", type: "series", name: "Kids on Disney+", p: () => ({ with_genres: KS, ...svc("337") }) },
+  { id: "prime", type: "movie", name: "Kids on Prime Video", p: () => ({ with_genres: KM, ...svc("9") }) },
+  { id: "prime", type: "series", name: "Kids on Prime Video", p: () => ({ with_genres: KS, ...svc("9") }) },
+  { id: "paramount", type: "movie", name: "Kids on Paramount+", p: () => ({ with_genres: KM, ...svc("2303|2616") }) },
+  { id: "paramount", type: "series", name: "Kids on Paramount+", p: () => ({ with_genres: KS, ...svc("2303|2616") }) },
+  { id: "peacock", type: "movie", name: "Kids on Peacock", p: () => ({ with_genres: KM, ...svc("386|387") }) },
+  { id: "peacock", type: "series", name: "Kids on Peacock", p: () => ({ with_genres: KS, ...svc("386|387") }) },
   { id: "animated", type: "movie", name: "Animated", p: () => ({ with_genres: "16" }) },
   { id: "cartoons", type: "series", name: "Cartoons", p: () => ({ with_genres: "16" }) },
   { id: "family", type: "movie", name: "Family Movie Night", p: () => ({ with_genres: "10751" }) },
   { id: "top", type: "movie", name: "Top Rated",
-    p: () => ({ with_genres: KIDS_MOVIE_GENRES, sort_by: "vote_average.desc", "vote_count.gte": "300" }) },
+    p: () => ({ with_genres: KM, sort_by: "vote_average.desc", "vote_count.gte": "300" }) },
   { id: "top", type: "series", name: "Top Rated",
-    p: () => ({ with_genres: KIDS_SERIES_GENRES, sort_by: "vote_average.desc", "vote_count.gte": "50" }) },
-  { id: "superheroes", type: "movie", name: "Superheroes", ages: [8, 11], p: () => ({ with_keywords: "9715" }) },
-  { id: "superheroes", type: "series", name: "Superheroes", ages: [8, 11], p: () => ({ with_keywords: "9715" }) },
+    p: () => ({ with_genres: KS, sort_by: "vote_average.desc", "vote_count.gte": "50" }) },
+  // Kids channels (shows that aired there).
+  { id: "disneychannel", type: "series", name: "Disney Channel", p: () => ({ with_networks: "54" }) },
+  { id: "disneyjunior", type: "series", name: "Disney Junior", p: () => ({ with_networks: "281" }) },
+  { id: "nickjr", type: "series", name: "Nick Jr.", p: () => ({ with_networks: "35" }) },
+  { id: "nickelodeon", type: "series", name: "Nickelodeon", p: () => ({ with_networks: "13" }) },
+  { id: "cartoonnetwork", type: "series", name: "Cartoon Network", p: () => ({ with_networks: "56" }) },
+  { id: "pbskids", type: "series", name: "PBS Kids", p: () => ({ with_networks: "14", with_genres: KS }) },
+  { id: "superheroes", type: "movie", name: "Superheroes", ages: OLDER, p: () => ({ with_keywords: "9715" }) },
+  { id: "superheroes", type: "series", name: "Superheroes", ages: OLDER, p: () => ({ with_keywords: "9715" }) },
+  { id: "teamups", type: "movie", name: "Superhero Team-Ups", ages: OLDER, kw: ["superhero team"], p: () => ({}) },
   { id: "adventure", type: "movie", name: "Adventures", p: () => ({ with_genres: "12" }) },
   { id: "adventure", type: "series", name: "Adventures", p: () => ({ with_genres: "10759" }) },
   { id: "action", type: "movie", name: "Action", ages: [11], p: () => ({ with_genres: "28" }) },
@@ -431,6 +457,39 @@ const KIDS_ROWS = [
   { id: "magic", type: "movie", name: "Fantasy & Magic", p: () => ({ with_genres: "14" }) },
   { id: "magic", type: "series", name: "Fantasy & Magic", p: () => ({ with_genres: "10765" }) },
   { id: "music", type: "movie", name: "Music & Sing-Along", p: () => ({ with_genres: "10402" }) },
+  // Themes.
+  { id: "animals", type: "movie", name: "Animals", kw: ["animal", "talking animal", "pets"], p: () => ({}) },
+  { id: "animals", type: "series", name: "Animals", kw: ["animal", "talking animal", "pets"], p: () => ({}) },
+  { id: "dinosaurs", type: "movie", name: "Dinosaurs", kw: ["dinosaur"], p: () => ({}) },
+  { id: "dinosaurs", type: "series", name: "Dinosaurs", kw: ["dinosaur"], p: () => ({}) },
+  { id: "princess", type: "movie", name: "Princesses & Fairy Tales", kw: ["princess", "fairy tale"], p: () => ({}) },
+  { id: "princess", type: "series", name: "Princesses & Fairy Tales", kw: ["princess", "fairy tale"], p: () => ({}) },
+  { id: "space", type: "movie", name: "Space", kw: ["outer space", "space travel", "astronaut"], p: () => ({}) },
+  { id: "space", type: "series", name: "Space", kw: ["outer space", "space travel", "astronaut"], p: () => ({}) },
+  { id: "sports", type: "movie", name: "Sports", kw: ["sports", "soccer", "basketball", "baseball"], p: () => ({}) },
+  { id: "books", type: "movie", name: "Based on a Book", kw: ["based on children's book", "based on novel or book"], p: () => ({}) },
+  { id: "toys", type: "movie", name: "LEGO & Toys", kw: ["lego", "toy", "based on toy"], p: () => ({}) },
+  { id: "toys", type: "series", name: "LEGO & Toys", kw: ["lego", "toy", "based on toy"], p: () => ({}) },
+  { id: "games", type: "movie", name: "Video Game Worlds", kw: ["based on video game", "video game"], p: () => ({}) },
+  { id: "games", type: "series", name: "Video Game Worlds", kw: ["based on video game", "video game"], p: () => ({}) },
+  // Throwbacks.
+  { id: "classic", type: "movie", name: "Classic Cartoons",
+    p: () => ({ with_genres: "16", "primary_release_date.lte": "1999-12-31", sort_by: "vote_count.desc" }) },
+  { id: "classic", type: "series", name: "Classic Cartoons",
+    p: () => ({ with_genres: "16", "first_air_date.lte": "1999-12-31", sort_by: "vote_count.desc" }) },
+  { id: "twothousands", type: "movie", name: "2000s Favorites",
+    p: () => ({ with_genres: KM, "primary_release_date.gte": "2000-01-01", "primary_release_date.lte": "2009-12-31", sort_by: "vote_count.desc" }) },
+  { id: "twothousands", type: "series", name: "2000s Favorites",
+    p: () => ({ with_genres: KS, "first_air_date.gte": "2000-01-01", "first_air_date.lte": "2009-12-31", sort_by: "vote_count.desc" }) },
+  // Older kids.
+  { id: "anime", type: "movie", name: "Anime", ages: OLDER, p: () => ({ with_genres: "16", with_original_language: "ja" }) },
+  { id: "anime", type: "series", name: "Anime", ages: OLDER, p: () => ({ with_genres: "16", with_original_language: "ja" }) },
+  { id: "mystery", type: "movie", name: "Mystery & Spooky", ages: OLDER, p: () => ({ with_genres: "9648" }) },
+  { id: "mystery", type: "series", name: "Mystery & Spooky", ages: OLDER, p: () => ({ with_genres: "9648" }) },
+  { id: "liveaction", type: "series", name: "Live-Action Shows", ages: OLDER,
+    p: () => ({ with_genres: KS, without_genres: KIDS_NEVER + ",16" }) },
+  { id: "scifi", type: "movie", name: "Sci-Fi Adventures", ages: OLDER, p: () => ({ with_genres: "878" }) },
+  { id: "scifi", type: "series", name: "Sci-Fi Adventures", ages: OLDER, p: () => ({ with_genres: "10765" }) },
 ];
 
 function kidsRow(catalogId, type) {
@@ -438,11 +497,31 @@ function kidsRow(catalogId, type) {
 }
 
 function kidsRowAllowed(row, age) {
-  return !row.ages || row.ages.includes(age);
+  if (row.ages && !row.ages.includes(age)) return false;
+  if (row.months && !row.months.includes(new Date().getUTCMonth())) return false;
+  return true;
+}
+
+/** TMDB keyword names -> "id|id|…" (looked up on TMDB once, kept in D1 kids_keywords). */
+async function kidsKeywordIds(env, names) {
+  const ids = [];
+  for (const name of names) {
+    let hit = null;
+    try { hit = await env.DB.prepare("SELECT ids FROM kids_keywords WHERE name = ?").bind(name).first(); } catch {}
+    if (hit) { if (hit.ids) ids.push(hit.ids); continue; }
+    const q = new URLSearchParams({ ...tmdbKeyParam(env), query: name });
+    const r = await fetch(`https://api.themoviedb.org/3/search/keyword?${q}`, { headers: tmdbHeaders(env) });
+    if (!r.ok) throw new Error(`keyword ${r.status}`);
+    const found = ((await r.json()).results || []).filter((k) => (k.name || "").toLowerCase() === name.toLowerCase()).map((k) => k.id);
+    const joined = found.join("|");
+    await env.DB.prepare("INSERT OR REPLACE INTO kids_keywords (name, ids) VALUES (?, ?)").bind(name, joined).run();
+    if (joined) ids.push(joined);
+  }
+  return ids.join("|");
 }
 
 /** TMDB discover parameters for a kids row and age group (always age-limited). */
-function kidsParams(env, row, age) {
+async function kidsParams(env, row, age) {
   const params = {
     ...tmdbKeyParam(env),
     sort_by: "popularity.desc",
@@ -453,6 +532,11 @@ function kidsParams(env, row, age) {
     certification: ratingsForAge(row.type, age).join("|"),
     ...row.p(),
   };
+  if (row.kw) {
+    const kw = await kidsKeywordIds(env, row.kw);
+    if (!kw) return null; // no such keywords on TMDB: an empty row
+    params.with_keywords = kw;
+  }
   return params;
 }
 
@@ -471,9 +555,10 @@ function kidsManifestCatalogs() {
 }
 
 async function ensureKidsTable(env) {
-  await env.DB.prepare(
-    "CREATE TABLE IF NOT EXISTS kids_lists (key TEXT PRIMARY KEY, metas TEXT, building TEXT, built_at INTEGER, updated_at INTEGER)"
-  ).run();
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS kids_lists (key TEXT PRIMARY KEY, metas TEXT, building TEXT, built_at INTEGER, updated_at INTEGER)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS kids_keywords (name TEXT PRIMARY KEY, ids TEXT)"),
+  ]);
 }
 
 /** A kids row request: the pre-built list, or (until it exists) its first page built now. */
@@ -496,7 +581,8 @@ async function handleKidsCatalog(env, ctx, type, catalogId, extraStr) {
   // Not built yet: build what fits in this request (the scheduled job fills in the rest).
   if (!env.TMDB_API_KEY) return out({ metas: [] }, 60);
   const job = { env, ctx, kind: type === "movie" ? "movie" : "tv", type, age, budget: 44, failures: 0 };
-  const params = kidsParams(env, row, age);
+  const params = await kidsParams(env, row, age);
+  if (!params) return out({ metas: [] }, 3600);
   const listKey = `fvk-${kidsKey(row, age)}`;
   const want = skip + PAGE;
   const collected = [];
@@ -547,10 +633,12 @@ async function kidsBuildSome(job, { row, age, key }) {
   const cur = await env.DB.prepare("SELECT building FROM kids_lists WHERE key = ?").bind(key).first();
   let b = cur && cur.building ? JSON.parse(cur.building) : { page: 1, metas: [], totalPages: 1, seen: [] };
   const seen = new Set(b.seen || []);
-  const params = kidsParams(env, row, age);
+  job.budget -= row.kw ? row.kw.length : 0;
+  const params = await kidsParams(env, row, age);
   const kind = row.type === "movie" ? "movie" : "tv";
-  let finished = false;
-  while (job.budget > 4) {
+  let finished = !params; // no keywords found: store an empty row
+  if (!params) b = { page: 1, metas: [], totalPages: 0, seen: [] };
+  while (!finished && job.budget > 4) {
     if (b.metas.length >= KIDS_TARGET || b.page > Math.min(KIDS_MAX_PAGES, b.totalPages)) { finished = true; break; }
     const page = await kidsPage({ ...job, kind, type: row.type, age }, params, b.page, job);
     if (page === null) break;
