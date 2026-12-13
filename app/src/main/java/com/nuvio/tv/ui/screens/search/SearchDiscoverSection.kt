@@ -187,22 +187,7 @@ internal fun DiscoverSection(
             )
         }
 
-        selectedCatalog?.let { catalog ->
-            val metadataSegments = buildList {
-                add(catalog.addonName)
-                if (uiState.catalogTypeSuffixEnabled) {
-                    localizedTypeLabel(catalog.type)
-                        .takeIf { it.isNotEmpty() }
-                        ?.let(::add)
-                }
-                uiState.selectedDiscoverGenre?.let { add(localizedGenreLabel(it)) }
-            }
-            Text(
-                text = metadataSegments.joinToString(" • "),
-                style = MaterialTheme.typography.bodySmall,
-                color = NuvioTheme.colors.TextSecondary
-            )
-        }
+        // Forbidden Video: no "<addon> • <type>" line under the catalog picker.
 
         when {
             uiState.discoverLoading && uiState.discoverResults.isEmpty() -> {
