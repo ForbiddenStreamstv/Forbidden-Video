@@ -65,7 +65,7 @@ export default {
       catch (e) { return new Response(JSON.stringify({ error: "TMDB lookup failed." }), { status: 502, headers: { "Content-Type": "application/json" } }); }
     }
     if ((request.method === "GET" || request.method === "HEAD") && (url.pathname === "/logo.png" || url.pathname === "/icon.png")) {
-      const r = await fetch(RAW + url.pathname, { cf: { cacheEverything: true, cacheTtl: 86400 } });
+      const r = await fetch(RAW + url.pathname + "?v=20261214", { cf: { cacheEverything: true, cacheTtl: 86400 } });
       if (!r.ok) return new Response("Not found", { status: 404 });
       return new Response(r.body, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=86400" } });
     }
