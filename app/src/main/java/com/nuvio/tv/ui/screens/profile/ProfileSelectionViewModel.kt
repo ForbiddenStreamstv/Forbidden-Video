@@ -53,7 +53,9 @@ class ProfileSelectionViewModel @Inject constructor(
     memberAccessRepository: MemberAccessRepository,
     private val profileLockStateDataStore: ProfileLockStateDataStore,
     private val themeDataStore: com.nuvio.tv.data.local.ThemeDataStore,
-    private val profileBackup: com.nuvio.tv.core.fvaccount.ProfileBackup
+    private val profileBackup: com.nuvio.tv.core.fvaccount.ProfileBackup,
+    private val forbiddenAccount: com.nuvio.tv.core.fvaccount.ForbiddenAccount,
+    private val localPins: com.nuvio.tv.core.profile.LocalProfilePinStore
 ) : ViewModel() {
     val activeProfileId: StateFlow<Int> = profileManager.activeProfileId
     val profiles: StateFlow<List<UserProfile>> = profileManager.profiles
@@ -393,6 +395,15 @@ class ProfileSelectionViewModel @Inject constructor(
             _isPinOperationInProgress.value = false
             onComplete(success)
         }
+    }
+
+    /**
+     * "Forgot PIN? → Reset": sign out. The profile's PIN is cleared only after the account signs
+     * back in (so choosing "Not now" on the sign-in screen doesn't get past the PIN).
+     */
+    fun resetPinBySigningOut(profileId: Int) {
+        localPins.resetAfterNextSignIn(profileId)
+        forbiddenAccount.signOut()
     }
 
     fun verifyProfilePin(profileId: Int, pin: String, onComplete: (Result<SupabaseProfilePinVerifyResult>) -> Unit) {

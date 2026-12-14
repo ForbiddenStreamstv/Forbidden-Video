@@ -447,6 +447,12 @@ fun ProfileSelectionScreen(
                         pinOverlayState = null
                         pinOverlayError = null
                     },
+                    onResetPin = {
+                        // Signs out; the PIN is cleared once the account signs back in.
+                        viewModel.resetPinBySigningOut(activePinOverlay.profile.id)
+                        pinOverlayState = null
+                        pinOverlayError = null
+                    },
                     onSubmit = { pin ->
                         when (activePinOverlay) {
                             is ProfilePinOverlayState.Set -> {
@@ -2308,6 +2314,11 @@ internal fun EditProfileOverlay(
     }
 }
 
+/**
+ * Forbidden Video: the PIN screen uses an on-screen number pad (works with any TV remote) instead of
+ * the TV keyboard. Number buttons on the remote still work. "Forgot PIN?" offers Reset, which signs
+ * out; the PIN is cleared only after the account signs back in (see LocalProfilePinStore).
+ */
 @Composable
 private fun ProfilePinOverlay(
     state: ProfilePinOverlayState,
@@ -2315,18 +2326,15 @@ private fun ProfilePinOverlay(
     errorMessage: String?,
     onClearError: () -> Unit,
     onDismiss: () -> Unit,
-    onSubmit: (String) -> Unit
+    onSubmit: (String) -> Unit,
+    onResetPin: () -> Unit
 ) {
-    val density = LocalDensity.current
-    val keyboardState = rememberKeyboardVisibilityState()
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val focusRequester = remember(state) { FocusRequester() }
+    val firstKey = remember(state) { FocusRequester() }
     val isSingleEntryMode = state !is ProfilePinOverlayState.Set
     var pin by remember(state) { mutableStateOf("") }
     var draftPin by remember(state) { mutableStateOf<String?>(null) }
     var entryStage by remember(state) { mutableStateOf(ProfilePinEntryStage.Create) }
     var internalErrorMessage by remember(state) { mutableStateOf<String?>(null) }
-    var isInputFocused by remember(state) { mutableStateOf(false) }
     val shakeOffset = remember(state) { androidx.compose.animation.core.Animatable(0f) }
     val cursorAlpha by rememberInfiniteTransition(label = "pinCursor").animateFloat(
         initialValue = 0.25f,
@@ -2340,57 +2348,11 @@ private fun ProfilePinOverlay(
     val resolvedErrorMessage = if (isSingleEntryMode) errorMessage else internalErrorMessage ?: errorMessage
     val isErrorState = !resolvedErrorMessage.isNullOrEmpty()
     val mismatchMessage = stringResource(R.string.profile_pin_overlay_mismatch)
-    val shouldUseCompactLayout = keyboardState.isVisible
-    val headerFontSize by animateFloatAsState(
-        targetValue = if (shouldUseCompactLayout) 28f else 42f,
-        animationSpec = tween(NuvioMotion.tokens.durations.fast),
-        label = "pinHeaderFontSize"
-    )
-    val headerLineHeight by animateFloatAsState(
-        targetValue = if (shouldUseCompactLayout) 34f else 48f,
-        animationSpec = tween(NuvioMotion.tokens.durations.fast),
-        label = "pinHeaderLineHeight"
-    )
-    val supportFontSize by animateFloatAsState(
-        targetValue = if (shouldUseCompactLayout) 16f else 18f,
-        animationSpec = tween(NuvioMotion.tokens.durations.fast),
-        label = "pinSupportFontSize"
-    )
-    val topPadding by animateDpAsState(
-        targetValue = if (shouldUseCompactLayout) 40.dp else NuvioTheme.spacing.none,
-        animationSpec = tween(NuvioMotion.tokens.durations.fast),
-        label = "pinOverlayTopPadding"
-    )
-    val headingGap by animateDpAsState(
-        targetValue = if (shouldUseCompactLayout) 10.dp else ProfileSelectionSpacing.PinKickerToHeading,
-        animationSpec = tween(NuvioMotion.tokens.durations.fast),
-        label = "pinHeadingGap"
-    )
-    val boxesGap by animateDpAsState(
-        targetValue = if (shouldUseCompactLayout) NuvioTheme.spacing.xl else ProfileSelectionSpacing.PinHeadingToBoxes,
-        animationSpec = tween(NuvioMotion.tokens.durations.fast),
-        label = "pinBoxesGap"
-    )
-    val supportGap by animateDpAsState(
-        targetValue = if (shouldUseCompactLayout) 18.dp else ProfileSelectionSpacing.PinBoxesToSupport,
-        animationSpec = tween(NuvioMotion.tokens.durations.fast),
-        label = "pinSupportGap"
-    )
-    val backHintGap by animateDpAsState(
-        targetValue = if (shouldUseCompactLayout) 10.dp else 14.dp,
-        animationSpec = tween(NuvioMotion.tokens.durations.fast),
-        label = "pinBackHintGap"
-    )
-    val contentBottomPadding = if (keyboardState.isVisible) {
-        with(density) { keyboardState.bottomPx.toDp() } + 28.dp
-    } else {
-        28.dp
-    }
+    val isVerifyState = state is ProfilePinOverlayState.Unlock ||
+        state is ProfilePinOverlayState.VerifyCurrentForChange ||
+        state is ProfilePinOverlayState.VerifyCurrentForRemove ||
+        state is ProfilePinOverlayState.VerifyCurrentForDelete
 
-    // The hidden PIN field is the overlay's only focusable, so focus always returns to it. It does
-    // not open the keyboard on focus (that reopened it right after Back closed it, so Back could
-    // never leave the overlay); the keyboard opens with the overlay and on OK instead. Back while
-    // the keyboard is open only closes it, as the keyboard handles that key itself.
     BackHandler(onBack = onDismiss)
 
     suspend fun playErrorAnimation() {
@@ -2400,10 +2362,23 @@ private fun ProfilePinOverlay(
         }
     }
 
+    fun typeDigit(digit: Char) {
+        if (isWorking || pin.length >= ProfilePinLength) return
+        pin += digit
+        if (!errorMessage.isNullOrEmpty()) onClearError()
+        if (!isSingleEntryMode) internalErrorMessage = null
+    }
+
+    fun deleteDigit() {
+        if (isWorking || pin.isEmpty()) return
+        pin = pin.dropLast(1)
+        if (!errorMessage.isNullOrEmpty()) onClearError()
+        if (!isSingleEntryMode) internalErrorMessage = null
+    }
+
     LaunchedEffect(state) {
         repeat(2) { withFrameNanos { } }
-        runCatching { focusRequester.requestFocus() }
-        keyboardController?.show()
+        runCatching { firstKey.requestFocus() }
     }
 
     LaunchedEffect(errorMessage) {
@@ -2444,12 +2419,6 @@ private fun ProfilePinOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(Unit) {
-                detectTapGestures {
-                    runCatching { focusRequester.requestFocus() }
-                    keyboardController?.show()
-                }
-            }
             .onPreviewKeyEvent { event ->
                 val native = event.nativeKeyEvent
                 if (native.action != AndroidKeyEvent.ACTION_DOWN) {
@@ -2462,30 +2431,17 @@ private fun ProfilePinOverlay(
                         true
                     }
 
-                    AndroidKeyEvent.KEYCODE_DPAD_CENTER,
-                    AndroidKeyEvent.KEYCODE_ENTER,
-                    AndroidKeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                        runCatching { focusRequester.requestFocus() }
-                        keyboardController?.show()
-                        true
-                    }
-
                     AndroidKeyEvent.KEYCODE_DEL,
                     AndroidKeyEvent.KEYCODE_CLEAR -> {
-                        if (!isWorking && pin.isNotEmpty()) {
-                            pin = pin.dropLast(1)
-                            if (!errorMessage.isNullOrEmpty()) onClearError()
-                            if (!isSingleEntryMode) internalErrorMessage = null
-                        }
+                        deleteDigit()
                         true
                     }
 
                     else -> {
+                        // Number buttons on the remote (or a keyboard) still type digits.
                         val digit = keyCodeToDigit(native.keyCode)
-                        if (digit != null && !isWorking && pin.length < ProfilePinLength) {
-                            pin += digit
-                            if (!errorMessage.isNullOrEmpty()) onClearError()
-                            if (!isSingleEntryMode) internalErrorMessage = null
+                        if (digit != null) {
+                            typeDigit(digit)
                             true
                         } else {
                             false
@@ -2514,117 +2470,129 @@ private fun ProfilePinOverlay(
             entryStage == ProfilePinEntryStage.Confirm -> stringResource(R.string.profile_pin_overlay_confirm_support)
             else -> stringResource(R.string.profile_pin_overlay_set_support)
         }
-        val supportTextColor = if (isErrorState) {
-            Color(0xFFFF8E8E)
-        } else {
-            NuvioTheme.colors.TextSecondary
-        }
+        val supportTextColor = if (isErrorState) Color(0xFFFF8E8E) else NuvioTheme.colors.TextSecondary
 
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = ProfileSelectionSpacing.ScreenPaddingHorizontal),
-            verticalArrangement = if (shouldUseCompactLayout) Arrangement.Top else Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Spacer(modifier = Modifier.height(topPadding))
-
-            Spacer(modifier = Modifier.height(headingGap))
-
-            Text(
-                text = headingText,
-                color = NuvioTheme.colors.TextPrimary,
-                fontSize = headerFontSize.sp,
-                lineHeight = headerLineHeight.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(boxesGap))
-
-            ProfilePinBoxes(
-                value = pin,
-                isWorking = isWorking,
-                isErrorState = isErrorState,
-                isInputFocused = isInputFocused,
-                cursorAlpha = cursorAlpha,
-                compactMode = shouldUseCompactLayout,
-                modifier = Modifier.graphicsLayer {
-                    translationX = shakeOffset.value
-                }
-            )
-
-            Spacer(modifier = Modifier.height(supportGap))
-
-            Text(
-                text = supportText,
-                modifier = Modifier
-                    .widthIn(max = ProfileSelectionSpacing.PinSupportMaxWidth)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-                color = supportTextColor,
-                fontSize = supportFontSize.sp,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center,
-                lineHeight = 24.sp
-            )
-
-            if (state is ProfilePinOverlayState.Unlock ||
-                state is ProfilePinOverlayState.VerifyCurrentForChange ||
-                state is ProfilePinOverlayState.VerifyCurrentForRemove ||
-                state is ProfilePinOverlayState.VerifyCurrentForDelete
+            Column(
+                modifier = Modifier.widthIn(max = 520.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = stringResource(R.string.profile_pin_overlay_forgot_hint),
-                    modifier = Modifier.widthIn(max = ProfileSelectionSpacing.PinSupportMaxWidth),
-                    color = NuvioTheme.colors.TextTertiary,
-                    fontSize = 14.sp,
+                    text = headingText,
+                    color = NuvioTheme.colors.TextPrimary,
+                    fontSize = 34.sp,
+                    lineHeight = 40.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(28.dp))
+
+                ProfilePinBoxes(
+                    value = pin,
+                    isWorking = isWorking,
+                    isErrorState = isErrorState,
+                    isInputFocused = true,
+                    cursorAlpha = cursorAlpha,
+                    compactMode = true,
+                    modifier = Modifier.graphicsLayer {
+                        translationX = shakeOffset.value
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Text(
+                    text = supportText,
+                    modifier = Modifier
+                        .widthIn(max = ProfileSelectionSpacing.PinSupportMaxWidth)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    color = supportTextColor,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
-                    lineHeight = 20.sp
+                    lineHeight = 22.sp
+                )
+
+                if (isVerifyState) {
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Text(
+                        text = stringResource(R.string.profile_pin_overlay_forgot_hint),
+                        modifier = Modifier.widthIn(max = ProfileSelectionSpacing.PinSupportMaxWidth),
+                        color = NuvioTheme.colors.TextTertiary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 20.sp
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = { if (!isWorking) onResetPin() },
+                        colors = ButtonDefaults.colors(containerColor = NuvioTheme.colors.BackgroundElevated),
+                    ) {
+                        Text("Reset", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = stringResource(R.string.profile_pin_overlay_back_hint),
+                    color = NuvioTheme.colors.TextTertiary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
                 )
             }
 
-            Spacer(modifier = Modifier.height(backHintGap))
+            Spacer(modifier = Modifier.width(56.dp))
 
-            Text(
-                text = stringResource(R.string.profile_pin_overlay_back_hint),
-                color = NuvioTheme.colors.TextTertiary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
+            ProfilePinNumberPad(
+                firstKey = firstKey,
+                onDigit = ::typeDigit,
+                onDelete = ::deleteDigit
             )
-
-            Spacer(modifier = Modifier.height(contentBottomPadding))
         }
+    }
+}
 
-        val pinFieldLabel = stringResource(R.string.profile_pin_enter)
-
-        BasicTextField(
-            value = pin,
-            onValueChange = { value ->
-                if (!isWorking) {
-                    pin = value.filter(Char::isDigit).take(ProfilePinLength)
-                    if (!errorMessage.isNullOrEmpty()) onClearError()
-                    if (!isSingleEntryMode) internalErrorMessage = null
+/** On-screen number pad for the PIN screen: 1–9, delete and 0. */
+@Composable
+private fun ProfilePinNumberPad(
+    firstKey: FocusRequester,
+    onDigit: (Char) -> Unit,
+    onDelete: () -> Unit
+) {
+    val rows = listOf("123", "456", "789", "⌫0")
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        rows.forEachIndexed { r, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEachIndexed { c, key ->
+                    val isDelete = key == '⌫'
+                    Button(
+                        onClick = { if (isDelete) onDelete() else onDigit(key) },
+                        modifier = Modifier
+                            .width(if (isDelete) 104.dp else 96.dp)
+                            .height(64.dp)
+                            .then(if (r == 0 && c == 0) Modifier.focusRequester(firstKey) else Modifier),
+                        colors = ButtonDefaults.colors(containerColor = NuvioTheme.colors.BackgroundElevated),
+                    ) {
+                        Text(
+                            text = key.toString(),
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = TextAlign.Center,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
-            },
-            modifier = Modifier
-                .size(NuvioTheme.spacing.hairline)
-                .graphicsLayer { alpha = 0f }
-                .semantics { contentDescription = pinFieldLabel }
-                .focusRequester(focusRequester)
-                .onFocusChanged { state ->
-                    isInputFocused = state.isFocused
-                },
-            singleLine = true,
-            textStyle = TextStyle(color = Color.Transparent, textDirection = TextDirection.Content),
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.NumberPassword,
-                imeAction = ImeAction.Done,
-                showKeyboardOnFocus = false
-            ),
-            cursorBrush = SolidColor(Color.Transparent)
-        )
+            }
+        }
     }
 }
 

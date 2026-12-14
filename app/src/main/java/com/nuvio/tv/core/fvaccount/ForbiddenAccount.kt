@@ -31,6 +31,8 @@ class ForbiddenAccount @Inject constructor(
     private val addonRepository: AddonRepository,
     private val addonPreferences: com.nuvio.tv.data.local.AddonPreferences,
     private val profileBackup: ProfileBackup,
+    private val localPins: com.nuvio.tv.core.profile.LocalProfilePinStore,
+    private val profileLockStates: com.nuvio.tv.data.local.ProfileLockStateDataStore,
 ) {
     data class State(
         val username: String? = null,
@@ -83,10 +85,13 @@ class ForbiddenAccount @Inject constructor(
         // A different account than last time starts with its own fresh profiles and data.
         runCatching { profileBackup.startFreshIfNewAccount(name) }
         prefs.edit().putString(KEY_TOKEN, newToken).putString(KEY_USER, name).apply()
+        // "Forgot PIN? → Reset" on the PIN screen: the account password was just entered, so clear those PINs.
+        val resetPins = runCatching { localPins.applyResetsAfterSignIn() }.getOrDefault(emptyList())
         _state.value = State(username = name, busy = true, message = null, restoring = true)
         val synced = syncAddons()
         // Bring back this account's profiles and their data (Library, watch progress, settings …).
         profileBackup.syncAfterSignIn()
+        resetPins.forEach { id -> runCatching { profileLockStates.setPinEnabled(id, false) } }
         profileBackup.start()
         _state.value = _state.value.copy(busy = false, message = synced, restoring = false)
         return true

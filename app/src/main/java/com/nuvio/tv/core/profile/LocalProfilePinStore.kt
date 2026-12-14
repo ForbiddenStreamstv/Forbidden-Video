@@ -65,6 +65,25 @@ class LocalProfilePinStore @Inject constructor(
         return false to wait
     }
 
+    /** "Forgot PIN? → Reset": remember to clear this profile's PIN once the account signs back in. */
+    fun resetAfterNextSignIn(profileId: Int) {
+        prefs.edit().putBoolean(resetKey(profileId), true).apply()
+    }
+
+    /** Called after a successful sign-in: clears the PINs that Reset asked for. Returns their profile ids. */
+    fun applyResetsAfterSignIn(): List<Int> {
+        val ids = prefs.all.keys.filter { it.startsWith(RESET_PREFIX) }
+            .mapNotNull { it.removePrefix(RESET_PREFIX).toIntOrNull() }
+        if (ids.isEmpty()) return ids
+        val edit = prefs.edit()
+        ids.forEach { id ->
+            edit.remove(resetKey(id)).remove(hashKey(id)).remove(saltKey(id))
+                .remove(failuresKey(id)).remove(lockedUntilKey(id))
+        }
+        edit.apply()
+        return ids
+    }
+
     fun removeProfile(profileId: Int) {
         prefs.edit()
             .remove(hashKey(profileId)).remove(saltKey(profileId))
@@ -85,6 +104,11 @@ class LocalProfilePinStore @Inject constructor(
     private fun saltKey(id: Int) = "pin_salt_$id"
     private fun failuresKey(id: Int) = "pin_failures_$id"
     private fun lockedUntilKey(id: Int) = "pin_locked_until_$id"
+    private fun resetKey(id: Int) = "$RESET_PREFIX$id"
 
     enum class Result { Ok, CurrentPinRequired, WrongPin }
+
+    private companion object {
+        const val RESET_PREFIX = "pin_reset_after_sign_in_"
+    }
 }
