@@ -154,7 +154,11 @@ class ProfileBackup @Inject constructor(
         val index = get(t, "/api/backup") ?: return@withLock
         if (index.optInt("status") == 401) return@withLock
         val remote = HashMap<String, String>() // name -> hash
-        val files = index.optJSONArray("files") ?: JSONArray()
+        // No file list (an error page, a cut-off answer …): don't treat it as "the account has nothing".
+        val files = index.optJSONArray("files") ?: run {
+            note("backup list missing (status ${index.optInt("status")}): skipped")
+            return@withLock
+        }
         for (i in 0 until files.length()) {
             val f = files.optJSONObject(i) ?: continue
             remote[f.optString("name")] = f.optString("hash")
@@ -212,8 +216,25 @@ class ProfileBackup @Inject constructor(
         val neverSynced = lastLocal == null && lastRemote == null
         val localChanged = lastLocal != localHash
         val remoteChanged = remoteHash != null && remoteHash != lastRemote
+        // A blank profile list (only the default "Profile 1") never replaces the account's profiles:
+        // take the account's copy instead, whatever this TV's sync state says.
+        val blankOverAccount = name == PROFILES && remoteHash != null && remoteHash != localHash &&
+            isDefaultOnlyProfiles(local)
         when {
             remoteHash != null && remoteHash == localHash -> remember(name, localHash, remoteHash)
+            blankOverAccount -> {
+                val file = get(token, "/api/backup/file?name=" + URLEncoder.encode(name, "UTF-8")) ?: return
+                val data = file.optJSONObject("data") ?: return
+                if (isDefaultOnlyProfiles(data)) {
+                    // The account also has only the default profile: nothing to protect.
+                    remember(name, localHash, remoteHash!!)
+                    return
+                }
+                import(data)
+                note("blank profiles on this TV: took the account's profiles")
+                val now = export() ?: return
+                remember(name, hash(now), remoteHash!!)
+            }
             // The website has a newer copy and this TV didn't change it (or this TV never synced
             // with this account, e.g. after a reset): take the website's copy.
             remoteHash != null && (neverSynced || (remoteChanged && !localChanged)) -> {
@@ -240,6 +261,20 @@ class ProfileBackup @Inject constructor(
     }
 
     // ---- what gets saved ----
+
+    /** True for a profile list that is just the untouched default first profile (a wiped or new TV). */
+    private fun isDefaultOnlyProfiles(data: JSONObject): Boolean {
+        val arr = runCatching { JSONArray(data.optString("profiles_json")) }.getOrNull() ?: return true
+        if (arr.length() == 0) return true
+        if (arr.length() > 1) return false
+        val p = arr.optJSONObject(0) ?: return true
+        val defaultName = context.getString(com.nuvio.tv.R.string.profile_default_name, 1)
+        return p.optInt("id", 1) == 1 &&
+            p.optString("name") == defaultName &&
+            (p.isNull("avatarId") || p.optString("avatarId").isBlank()) &&
+            (p.isNull("avatarUrl") || p.optString("avatarUrl").isBlank()) &&
+            (p.isNull("kidsAge") || !p.has("kidsAge"))
+    }
 
     private suspend fun exportProfiles(): JSONObject =
         JSONObject().put("profiles_json", profileDataStore.exportProfilesJson())

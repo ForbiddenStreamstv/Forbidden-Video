@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private const val ACCOUNT_RESET_TAG = "AccountDataReset"
+private const val FORBIDDEN_VIDEO_KEEP_PROFILES = true
 
 @Singleton
 class AccountLocalDataResetService @Inject constructor(
@@ -27,6 +28,11 @@ class AccountLocalDataResetService @Inject constructor(
     private val androidTvChannelManager: AndroidTvChannelManager
 ) {
     suspend fun clearAfterSignOut() = withContext(Dispatchers.IO) {
+        // Forbidden Video: profiles belong to the Forbidden Video account (ProfileBackup), not to a
+        // Nuvio account. Nuvio's session ending (it can expire on its own on a fresh install) used to
+        // wipe every profile and setting here; the backup then saved that blank state over the
+        // account. Never wipe them.
+        if (FORBIDDEN_VIDEO_KEEP_PROFILES) return@withContext
         runCatching { androidTvChannelManager.clearAll() }
             .onFailure { Log.w(ACCOUNT_RESET_TAG, "Failed to clear Android TV channel data", it) }
         runCatching { profileDataStoreFactory.clearProfileScopedData() }

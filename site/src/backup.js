@@ -52,6 +52,19 @@ export async function handleBackup(request, env, authUser) {
     const now = Date.now();
     const exists = await env.DB.prepare("SELECT 1 AS x FROM backups WHERE user_id = ? AND name = ?").bind(user.id, name).first();
     if (!exists && existing && existing.n >= MAX_FILES) return json({ error: "Too many files" }, 413);
+    // The profile list's earlier versions are kept (last 30), so an overwrite can be undone.
+    if (name === "profiles") {
+      try {
+        await env.DB.prepare(
+          "INSERT INTO backups_history (user_id, name, hash, data, updated_at, saved_at) " +
+          "SELECT user_id, name, hash, data, updated_at, ? FROM backups WHERE user_id = ? AND name = ? AND hash != ?"
+        ).bind(now, user.id, name, hash).run();
+        await env.DB.prepare(
+          "DELETE FROM backups_history WHERE user_id = ? AND name = ? AND saved_at NOT IN " +
+          "(SELECT saved_at FROM backups_history WHERE user_id = ? AND name = ? ORDER BY saved_at DESC LIMIT 30)"
+        ).bind(user.id, name, user.id, name).run();
+      } catch {}
+    }
     await env.DB.prepare(
       "INSERT INTO backups (user_id, name, hash, data, updated_at) VALUES (?, ?, ?, ?, ?) " +
       "ON CONFLICT(user_id, name) DO UPDATE SET hash = excluded.hash, data = excluded.data, updated_at = excluded.updated_at"
