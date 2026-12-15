@@ -229,7 +229,8 @@ fun ProfileSelectionScreen(
     val isCreating by viewModel.isCreating.collectAsState()
     val isSaving by viewModel.isSaving.collectAsState()
     val isCopyingSettings by viewModel.isCopyingSettings.collectAsState()
-    val profilePinEnabled by viewModel.profilePinEnabled.collectAsState()
+    // Forbidden Video: profiles have no PINs.
+    val profilePinEnabled = emptyMap<Int, Boolean>()
     val isPinOperationInProgress by viewModel.isPinOperationInProgress.collectAsState()
     val avatarImageUrlsById = remember(avatarCatalog, profiles) {
         buildMap {
@@ -785,48 +786,6 @@ fun ProfileSelectionScreen(
                         )
                     ) {
                         Text(stringResource(R.string.profile_copy_settings_label))
-                    }
-                }
-
-                Button(
-                    onClick = {
-                        longPressedProfile = null
-                        pinOverlayError = null
-                        pinOverlayState = if (profilePinEnabled[profile.id] == true) {
-                            ProfilePinOverlayState.VerifyCurrentForChange(profile)
-                        } else {
-                            ProfilePinOverlayState.Set(profile)
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.colors(
-                        containerColor = NuvioTheme.colors.BackgroundCard,
-                        contentColor = NuvioTheme.colors.TextPrimary
-                    )
-                ) {
-                    Text(
-                        if (profilePinEnabled[profile.id] == true) {
-                            stringResource(R.string.profile_pin_change)
-                        } else {
-                            stringResource(R.string.profile_pin_set)
-                        }
-                    )
-                }
-
-                if (profilePinEnabled[profile.id] == true) {
-                    Button(
-                        onClick = {
-                            longPressedProfile = null
-                            pinOverlayError = null
-                            pinOverlayState = ProfilePinOverlayState.VerifyCurrentForRemove(profile)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextPrimary
-                        )
-                    ) {
-                        Text(stringResource(R.string.profile_pin_remove))
                     }
                 }
 

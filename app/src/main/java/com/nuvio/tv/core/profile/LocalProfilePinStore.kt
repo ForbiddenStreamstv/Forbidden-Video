@@ -17,22 +17,14 @@ class LocalProfilePinStore @Inject constructor(
 ) {
     private val prefs = context.getSharedPreferences("forbidden_profile_pins", Context.MODE_PRIVATE)
 
-    fun hasPin(profileId: Int): Boolean = prefs.contains(hashKey(profileId))
+    // Forbidden Video: profile PINs were removed. Saved ones are forgotten and none can be set.
+    init { prefs.edit().clear().apply() }
 
-    /** Sets or changes the PIN. Changing one needs the current PIN. */
-    fun setPin(profileId: Int, pin: String, currentPin: String?): Result {
-        if (hasPin(profileId)) {
-            if (currentPin.isNullOrBlank()) return Result.CurrentPinRequired
-            if (!matches(profileId, currentPin)) return Result.WrongPin
-        }
-        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
-        prefs.edit()
-            .putString(saltKey(profileId), salt)
-            .putString(hashKey(profileId), hash(salt, pin))
-            .remove(failuresKey(profileId)).remove(lockedUntilKey(profileId))
-            .apply()
-        return Result.Ok
-    }
+    fun hasPin(profileId: Int): Boolean = false
+
+    /** PINs can no longer be set (Forbidden Video removed profile PINs). */
+    @Suppress("UNUSED_PARAMETER")
+    fun setPin(profileId: Int, pin: String, currentPin: String?): Result = Result.Ok
 
     fun clearPin(profileId: Int, currentPin: String?): Boolean {
         if (!hasPin(profileId)) return true
