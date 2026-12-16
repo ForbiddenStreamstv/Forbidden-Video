@@ -471,12 +471,14 @@ class LayoutPreferenceDataStore @Inject constructor(
     /** Custom poster URL pattern with `{placeholder}` tokens. Empty string means disabled. */
     // Forbidden Video: every account and profile uses the shared Posters+ style unless a profile
     // sets its own pattern (com.nuvio.tv.core.poster.FORBIDDEN_POSTER_PATTERN).
-    val customPosterUrlPattern: Flow<String> = profileFlow { prefs ->
-        prefs[customPosterUrlPatternKey]?.ifBlank { null } ?: com.nuvio.tv.core.poster.FORBIDDEN_POSTER_PATTERN
+    // Forbidden Video: every account and profile uses the shared Posters+ style on every screen;
+    // a pattern or screen choice saved on a profile (or restored from a backup) is ignored.
+    val customPosterUrlPattern: Flow<String> = profileFlow { _ ->
+        com.nuvio.tv.core.poster.FORBIDDEN_POSTER_PATTERN
     }
 
     val customPosterEnabledScreens: Flow<Set<com.nuvio.tv.core.poster.CustomPosterScreen>> = profileFlow { prefs ->
-        com.nuvio.tv.core.poster.CustomPosterScreen.fromStorageValue(prefs[customPosterEnabledScreensKey])
+        com.nuvio.tv.core.poster.CustomPosterScreen.ALL
     }
 
     suspend fun setMemoryOnlyVerticalScroll(enabled: Boolean) {
