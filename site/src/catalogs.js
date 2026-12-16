@@ -120,6 +120,8 @@ function sourceFor(catalogId, type) {
   if (k) return { ...k[type] };
   // Not in the manifest: kids profiles load these in place of other addons' catalogs
   // (Popular, New, Featured and Last videos rows, like a grown-up profile has).
+  // Top 20 this week (TMDB's weekly trending chart, in rank order): the first two Home rows.
+  if (catalogId === `fv-week-${type}`) return { __trending: "week" };
   if (catalogId === `fv-popular-${type}`) return {};
   if (catalogId === `fv-top-${type}`) return { sort_by: "vote_average.desc", "vote_count.gte": "200" };
   if (catalogId === `fv-new-${type}` || (catalogId === "fv-recent-movie" && type === "movie")) {
@@ -137,7 +139,10 @@ function daysAgo(days) {
 }
 
 export function catalogManifest() {
-  const catalogs = [];
+  const catalogs = [
+    { type: "movie", id: "fv-week-movie", name: "Top 20 Movies This Week", extra: [{ name: "skip" }], extraSupported: ["skip"] },
+    { type: "series", id: "fv-week-series", name: "Top 20 Shows This Week", extra: [{ name: "skip" }], extraSupported: ["skip"] },
+  ];
   for (const s of SERVICES) {
     catalogs.push(entry("movie", `fv-${s.id}-movie`, s.name));
     catalogs.push(entry("series", `fv-${s.id}-series`, s.name));
@@ -150,7 +155,7 @@ export function catalogManifest() {
   catalogs.push(...kidsManifestCatalogs());
   return {
     id: "com.forbiddenvideo.streaming",
-    version: "1.2.0",
+    version: "1.3.0",
     name: "Streaming Services",
     description: "What's on Netflix, Disney+, Prime Video, HBO Max, Hulu, Paramount+, Apple TV+, Peacock and the kids channels.",
     types: ["movie", "series"],
@@ -178,6 +183,7 @@ export async function handleCatalogs(request, env, ctx, url) {
 
   const extra = new URLSearchParams(extraStr ? decodeURIComponent(extraStr) : "");
   const skip = Math.max(0, parseInt(extra.get("skip") || "0", 10) || 0);
+  if (source.__trending && skip >= PAGE) return out({ metas: [] }, 3600);
   // A year (Cinemeta's "New" row asks by year) isn't one of our genres: the list is already recent.
   const rawGenre = extra.get("genre") || "";
   const genreName = /^\d{4}$/.test(rawGenre) ? "" : rawGenre;
@@ -209,10 +215,10 @@ export async function handleCatalogs(request, env, ctx, url) {
   // right however many titles each TMDB page keeps. Each kept page is cached for 12 hours.
   const job = { env, ctx, kind, type, age, budget: 44, failures: 0 };
   const listKey = `${catalogId}/${genreId || "all"}/${age == null ? "any" : "age" + age}`;
-  const want = skip + PAGE;
+  const want = source.__trending ? PAGE : skip + PAGE;
   const collected = [];
   let complete = true;
-  for (let page = 1; page <= MAX_TMDB_PAGES && collected.length < want; page++) {
+  for (let page = 1; page <= (source.__trending ? 3 : MAX_TMDB_PAGES) && collected.length < want; page++) {
     const kept = await keptPage(job, listKey, params, page);
     if (kept === null) { complete = false; break; } // ran out of lookups for this request
     collected.push(...kept.metas);
@@ -236,8 +242,13 @@ async function keptPage(job, listKey, params, page) {
   if (hit) { try { return await hit.json(); } catch {} }
 
   if (job.budget-- <= 0) return null;
-  const discover = new URL(`https://api.themoviedb.org/3/discover/${job.kind}`);
-  discover.search = new URLSearchParams({ ...params, page: String(page) }).toString();
+  const { __trending, ...query } = params;
+  const discover = new URL(__trending
+    ? `https://api.themoviedb.org/3/trending/${job.kind}/${__trending}`
+    : `https://api.themoviedb.org/3/discover/${job.kind}`);
+  discover.search = new URLSearchParams(__trending
+    ? { ...tmdbKeyParam(job.env), language: "en-US", page: String(page) }
+    : { ...query, page: String(page) }).toString();
   const r = await fetch(discover.toString(), { headers: tmdbHeaders(job.env) });
   if (!r.ok) {
     let msg = "";

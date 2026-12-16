@@ -619,6 +619,7 @@ fun ContentCard(
                 // Forbidden Video poster badges (rating, genre · ★, "#8 Today" …).
                 if (!isBackdropExpanded && !globalLandscape && !isPlaceholderItem) {
                     PosterBadgeOverlay(item)
+                    PosterProgressBar(item)
                 }
 
                 if (isWatched) {

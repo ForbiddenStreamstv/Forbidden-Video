@@ -306,6 +306,17 @@ internal fun HomeViewModel.rebuildCatalogOrder(addons: List<Addon>) {
             catalogOrder.addAll(mergedOrder)
         }
     }
+    // Forbidden Video: the website's "Top 20 this week" rows always come first on Home,
+    // movies then shows, whatever order the other rows are in.
+    synchronized(catalogStateLock) {
+        val week = catalogOrder
+            .filter { it.contains("fv-week-") }
+            .sortedBy { if (it.contains("fv-week-movie")) 0 else 1 }
+        if (week.isNotEmpty()) {
+            catalogOrder.removeAll(week.toSet())
+            catalogOrder.addAll(0, week)
+        }
+    }
 }
 
 private fun HomeViewModel.buildDefaultCatalogOrder(addons: List<Addon>): List<String> {
@@ -344,10 +355,11 @@ internal fun HomeViewModel.isCatalogDisabled(
 ): Boolean {
     // Forbidden Video: kids profiles show only the website's kids rows (fvk-*: pre-built, age-rated);
     // grown-up profiles never see those, and the website's streaming catalogs only feed the
-    // previews on top of Home, never Home rows (see effectiveHeroKeys).
+    // previews on top of Home, never Home rows (see effectiveHeroKeys) - except the two
+    // "Top 20 this week" rows (fv-week-*), which open Home.
     val site = com.nuvio.tv.data.repository.KidsSiteCatalogs.isSiteCatalog(addonBaseUrl)
     if (profileManager.activeProfile?.kidsAge != null) return !(site && catalogId.startsWith("fvk-"))
-    if (site) return true
+    if (site) return !catalogId.startsWith("fv-week-")
     // Debrid-account rows (Premiumize, TorBox — e.g. Torrentio's "your downloads" catalogs) never show on Home.
     if (listOf(addonId, catalogId, catalogName).any { f -> listOf("premiumize", "torbox").any { f.contains(it, ignoreCase = true) } }) {
         return true
@@ -456,7 +468,7 @@ internal fun effectiveHeroKeys(addons: List<Addon>, selected: List<String>, kids
         .flatMap { addon ->
             addon.catalogs
                 .filter { (it.apiType == "movie" || it.apiType == "series") && !it.isSearchOnlyCatalog() }
-                .filter { if (kids) it.id.startsWith("fvk-popular-") else !it.id.startsWith("fvk-") }
+                .filter { if (kids) it.id.startsWith("fvk-popular-") else !it.id.startsWith("fvk-") && !it.id.startsWith("fv-week-") }
                 .map { catalog -> catalogRowLegacyKey(addon.id, catalog.apiType, catalog.id) }
         }
     return site.ifEmpty { selected }

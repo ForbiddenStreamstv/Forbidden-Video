@@ -343,6 +343,7 @@ fun GridContentCard(
                 // Forbidden Video poster badges (rating, genre · ★, "#8 Today" …).
                 if (!globalLandscape && item.poster != PLACEHOLDER_IMAGE_URL) {
                     PosterBadgeOverlay(item)
+                    PosterProgressBar(item)
                 }
 
                 if (isWatched) {
