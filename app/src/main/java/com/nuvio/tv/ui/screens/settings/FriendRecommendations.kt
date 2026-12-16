@@ -119,7 +119,7 @@ private fun RecPoster(rec: Friends.Rec, onLongClick: () -> Unit, onClick: () -> 
     var focused by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier.width(120.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Card(
@@ -130,7 +130,15 @@ private fun RecPoster(rec: Friends.Rec, onLongClick: () -> Unit, onClick: () -> 
                 .aspectRatio(2f / 3f)
                 .onFocusChanged { focused = it.isFocused },
             shape = CardDefaults.shape(RoundedCornerShape(10.dp)),
-            scale = CardDefaults.scale(focusedScale = 1.06f),
+            // Slim green outline when highlighted; no growing, so the title below stays visible.
+            scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f),
+            border = CardDefaults.border(
+                focusedBorder = androidx.tv.material3.Border(
+                    border = androidx.compose.foundation.BorderStroke(2.dp, Color(0xFF8BFF4A)),
+                    shape = RoundedCornerShape(10.dp),
+                ),
+            ),
+            glow = CardDefaults.glow(),
         ) {
             Box(modifier = Modifier.fillMaxSize().background(NuvioTheme.colors.BackgroundCard)) {
                 if (rec.poster != null) {
