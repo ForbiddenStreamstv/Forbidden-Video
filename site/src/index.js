@@ -10,6 +10,7 @@ import { handleCatalogs, kidsBuildTick } from "./catalogs.js";
 const KIDS_CRONS = ["* * * * *", "*/1 * * * *", "0-59 * * * *", "0-59/1 * * * *", "* 0-23 * * *"];
 import { handleRatings } from "./ratings.js";
 import { handleBadges } from "./badges.js";
+import { handleFriends, friendsCatalog } from "./friends.js";
 import { handleBackup } from "./backup.js";
 import { handleParty, PartyRoom, partyInvitePage } from "./party.js";
 export { PartyRoom };
@@ -60,6 +61,16 @@ export default {
     if (url.pathname === "/api/badges" && request.method === "POST") {
       try { return await handleBadges(request, env, authUser); }
       catch (e) { return new Response(JSON.stringify({ badges: {} }), { headers: { "Content-Type": "application/json" } }); }
+    }
+    if (url.pathname === "/api/friends" || url.pathname.startsWith("/api/friends/") ||
+        url.pathname === "/api/recommend" || url.pathname.startsWith("/api/recommendations")) {
+      try { return await handleFriends(request, env, url, authUser); }
+      catch (e) { return new Response(JSON.stringify({ error: "Friends are unavailable right now." }), { status: 503, headers: { "Content-Type": "application/json" } }); }
+    }
+    if (/^\/catalogs\/catalog\/movie\/fv-friends-movie(\/[^/]*)?\.json$/.test(url.pathname)) {
+      if (/skip=[1-9]/.test(decodeURIComponent(url.pathname))) return new Response(JSON.stringify({ metas: [] }), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+      try { return await friendsCatalog(request, env, authUser); }
+      catch (e) { return new Response(JSON.stringify({ metas: [] }), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } }); }
     }
     if (url.pathname.startsWith("/catalogs/")) {
       try { return await handleCatalogs(request, env, ctx, url); }

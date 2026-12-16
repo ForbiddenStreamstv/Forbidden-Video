@@ -156,7 +156,23 @@ object NetworkModule {
         val sslContext = SSLContext.getInstance("TLS").apply {
             init(null, arrayOf<TrustManager>(trustAllManager), SecureRandom())
         }
+        // Forbidden Video: the website's per-account catalogs (fv-friends-*) are fetched with the
+        // account token over a normally verified connection, never this permissive one.
+        val siteVerified = okHttpClient.newBuilder()
+            .addInterceptor(com.nuvio.tv.core.fvaccount.SiteAuthInterceptor(context))
+            .build()
+        val siteHost = runCatching { java.net.URI(com.nuvio.tv.BuildConfig.ACCOUNT_SITE_URL).host }.getOrNull()
         return okHttpClient.newBuilder()
+            .addInterceptor { chain ->
+                val request = chain.request()
+                if (siteHost != null && request.url.host.equals(siteHost, ignoreCase = true) &&
+                    request.url.encodedPath.contains("/fv-friends-")
+                ) {
+                    siteVerified.newCall(request.newBuilder().cacheControl(okhttp3.CacheControl.FORCE_NETWORK).build()).execute()
+                } else {
+                    chain.proceed(request)
+                }
+            }
             .cache(Cache(File(context.cacheDir, "addon_http_cache"), 50L * 1024 * 1024))
             .sslSocketFactory(sslContext.socketFactory, trustAllManager)
             .hostnameVerifier { _, _ -> true }

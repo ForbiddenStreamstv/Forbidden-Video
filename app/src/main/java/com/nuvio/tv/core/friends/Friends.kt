@@ -1,0 +1,132 @@
+package com.nuvio.tv.core.friends
+
+import android.content.Context
+import com.nuvio.tv.BuildConfig
+import com.nuvio.tv.core.fvaccount.SiteAuthInterceptor
+import com.nuvio.tv.core.profile.ProfileManager
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+/**
+ * Forbidden Video: friends between accounts and recommending titles to them (website
+ * `/api/friends*`, `/api/recommend`). Recommendations show up as the "Recommended by Friends"
+ * row on Home (the website's `fv-friends-movie` catalog). Grown-up profiles only.
+ */
+object Friends {
+    data class Lists(
+        val friends: List<String> = emptyList(),
+        val incoming: List<String> = emptyList(),
+        val outgoing: List<String> = emptyList(),
+    )
+
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface FriendsEntryPoint {
+        fun profileManager(): ProfileManager
+    }
+
+    /** Ready-made notes, so nobody has to type on a TV remote. */
+    val QUICK_NOTES = listOf(
+        "You'll love this",
+        "Must watch!",
+        "So funny",
+        "Edge of your seat",
+        "Great for movie night",
+        "Binge-worthy",
+    )
+
+    @Volatile private var http: OkHttpClient? = null
+    private val site get() = BuildConfig.ACCOUNT_SITE_URL.trimEnd('/')
+    private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
+
+    private fun client(context: Context): OkHttpClient = http ?: synchronized(this) {
+        http ?: OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .addInterceptor(SiteAuthInterceptor(context.applicationContext))
+            .build()
+            .also { http = it }
+    }
+
+    fun isSignedIn(context: Context): Boolean =
+        !context.applicationContext.getSharedPreferences("forbidden_account", Context.MODE_PRIVATE)
+            .getString("token", null).isNullOrBlank() && site.startsWith("http")
+
+    fun isKidsProfile(context: Context): Boolean = runCatching {
+        EntryPointAccessors.fromApplication(context.applicationContext, FriendsEntryPoint::class.java)
+            .profileManager().activeProfile?.kidsAge != null
+    }.getOrDefault(false)
+
+    fun isAvailable(context: Context): Boolean = isSignedIn(context) && !isKidsProfile(context)
+
+    private suspend fun call(context: Context, path: String, body: JSONObject?): Result<JSONObject> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val builder = Request.Builder().url("$site$path")
+                if (body != null) builder.post(body.toString().toRequestBody(JSON_TYPE)) else builder.get()
+                client(context).newCall(builder.build()).execute().use { response ->
+                    val text = response.body?.string().orEmpty()
+                    val json = runCatching { JSONObject(text) }.getOrElse { JSONObject() }
+                    if (!response.isSuccessful) {
+                        error(json.optString("error").ifBlank {
+                            if (response.code == 401) "Please sign in again." else "Couldn't reach Forbidden Video. Try again."
+                        })
+                    }
+                    json
+                }
+            }
+        }
+
+    private fun JSONObject.toLists(): Lists {
+        fun names(key: String): List<String> {
+            val arr = optJSONArray(key) ?: return emptyList()
+            return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optString("username")?.takeIf { n -> n.isNotBlank() } }
+        }
+        return Lists(names("friends"), names("incoming"), names("outgoing"))
+    }
+
+    suspend fun list(context: Context): Result<Lists> = call(context, "/api/friends", null).map { it.toLists() }
+
+    suspend fun request(context: Context, username: String): Result<Pair<String, Lists>> =
+        call(context, "/api/friends/request", JSONObject().put("username", username.trim()))
+            .map { it.optString("status") to it.toLists() }
+
+    suspend fun respond(context: Context, username: String, accept: Boolean): Result<Lists> =
+        call(context, "/api/friends/respond", JSONObject().put("username", username).put("accept", accept)).map { it.toLists() }
+
+    suspend fun remove(context: Context, username: String): Result<Lists> =
+        call(context, "/api/friends/remove", JSONObject().put("username", username)).map { it.toLists() }
+
+    suspend fun recommend(
+        context: Context,
+        to: List<String>,
+        id: String,
+        type: String,
+        name: String,
+        poster: String?,
+        note: String?,
+    ): Result<List<String>> {
+        val body = JSONObject()
+            .put("to", JSONArray(to))
+            .put("id", id)
+            .put("type", if (type == "series" || type == "tv") "series" else "movie")
+            .put("name", name)
+        if (!poster.isNullOrBlank() && poster.startsWith("https://")) body.put("poster", poster)
+        if (!note.isNullOrBlank()) body.put("note", note)
+        return call(context, "/api/recommend", body).map { json ->
+            val arr = json.optJSONArray("sent") ?: JSONArray()
+            (0 until arr.length()).map { arr.optString(it) }
+        }
+    }
+}

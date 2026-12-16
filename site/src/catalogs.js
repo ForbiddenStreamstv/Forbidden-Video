@@ -142,6 +142,7 @@ export function catalogManifest() {
   const catalogs = [
     { type: "movie", id: "fv-week-movie", name: "Top 20 Movies This Week", extra: [{ name: "skip" }], extraSupported: ["skip"] },
     { type: "series", id: "fv-week-series", name: "Top 20 Shows This Week", extra: [{ name: "skip" }], extraSupported: ["skip"] },
+    { type: "movie", id: "fv-friends-movie", name: "Recommended by Friends", extra: [{ name: "skip" }], extraSupported: ["skip"] },
   ];
   for (const s of SERVICES) {
     catalogs.push(entry("movie", `fv-${s.id}-movie`, s.name));
@@ -155,7 +156,7 @@ export function catalogManifest() {
   catalogs.push(...kidsManifestCatalogs());
   return {
     id: "com.forbiddenvideo.streaming",
-    version: "1.3.0",
+    version: "1.4.0",
     name: "Streaming Services",
     description: "What's on Netflix, Disney+, Prime Video, HBO Max, Hulu, Paramount+, Apple TV+, Peacock and the kids channels.",
     types: ["movie", "series"],

@@ -82,6 +82,7 @@ import com.nuvio.tv.ui.components.SynopsisDescription
 import com.nuvio.tv.ui.theme.NuvioTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Visibility
@@ -330,6 +331,20 @@ fun HeroContentSection(
                                 onClick = onTrailerClick,
                                 onFocused = onHeroActionFocused
                             )
+                        }
+
+                        // Forbidden Video: recommend this title to friends (grown-up profiles, signed in).
+                        if (remember { com.nuvio.tv.core.friends.Friends.isAvailable(context) }) {
+                            var showRecommend by remember { mutableStateOf(false) }
+                            ActionIconButton(
+                                icon = Icons.Default.Share,
+                                contentDescription = "Recommend to friends",
+                                onClick = { showRecommend = true },
+                                onFocused = onHeroActionFocused
+                            )
+                            if (showRecommend) {
+                                RecommendToFriendsDialog(meta = meta, onDismiss = { showRecommend = false })
+                            }
                         }
 
                         if (showRandomEpisodeButton) {
