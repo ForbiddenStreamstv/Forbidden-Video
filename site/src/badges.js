@@ -61,7 +61,7 @@ export async function handleBadges(request, env, authUser) {
 
   const badges = {};
   for (const [id, b] of Object.entries(known)) {
-    badges[id] = { cert: b.cert || "", rating: b.rating ?? null, genre: b.genre || "", tag: tagFor(b, lists) };
+    badges[id] = { cert: b.cert || "", rating: b.rating ?? null, genre: b.genre || "", year: (b.released || "").slice(0, 4), tag: tagFor(b, lists) };
   }
   return json({ badges });
 }
