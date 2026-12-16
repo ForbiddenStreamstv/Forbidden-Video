@@ -36,7 +36,8 @@ internal fun visibleSettingsCategories(
         SettingsCategory.ACCOUNT,
         SettingsCategory.PROFILES -> isPrimaryProfile
         SettingsCategory.WATCH_PARTY -> isWatchPartyAvailable
-        SettingsCategory.FRIENDS -> isFriendsAvailable
+        // Forbidden Video: Friends lives in the side dock, not Settings.
+        SettingsCategory.FRIENDS -> false
         SettingsCategory.EXPERIENCE,
         SettingsCategory.APPEARANCE,
         // Forbidden Video: addons and catalogs are managed on forbiddentv.com.

@@ -361,6 +361,12 @@ private fun SidebarNavigationItem(
                     modifier = iconModifier
                 )
             }
+            // Forbidden Video: new friends' recommendations.
+            if (label == "Friends") {
+                com.nuvio.tv.core.friends.FriendsBadgeBubble(
+                    modifier = Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-4).dp)
+                )
+            }
         }
         Spacer(modifier = Modifier.width(SidebarContentGap))
 

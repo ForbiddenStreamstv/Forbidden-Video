@@ -1332,7 +1332,11 @@ private fun PlaybackNavHost(
         }
 
         rootComposable(Screen.Friends.route) {
-            com.nuvio.tv.ui.screens.settings.FriendsScreen()
+            com.nuvio.tv.ui.screens.settings.FriendsScreen(
+                onOpenTitle = { itemId, itemType ->
+                    navController.navigate(Screen.Detail.createRoute(itemId, itemType, ""))
+                }
+            )
         }
 
         rootComposable(Screen.Library.route) {

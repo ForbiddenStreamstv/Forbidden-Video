@@ -359,7 +359,8 @@ internal fun HomeViewModel.isCatalogDisabled(
     // "Top 20 this week" rows (fv-week-*), which open Home.
     val site = com.nuvio.tv.data.repository.KidsSiteCatalogs.isSiteCatalog(addonBaseUrl)
     if (profileManager.activeProfile?.kidsAge != null) return !(site && catalogId.startsWith("fvk-"))
-    if (site) return !(catalogId.startsWith("fv-week-") || catalogId.startsWith("fv-friends-"))
+    // (Friends' recommendations live on the Friends page, not Home.)
+    if (site) return !catalogId.startsWith("fv-week-")
     // Debrid-account rows (Premiumize, TorBox — e.g. Torrentio's "your downloads" catalogs) never show on Home.
     if (listOf(addonId, catalogId, catalogName).any { f -> listOf("premiumize", "torbox").any { f.contains(it, ignoreCase = true) } }) {
         return true

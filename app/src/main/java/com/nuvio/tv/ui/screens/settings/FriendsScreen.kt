@@ -34,7 +34,9 @@ import kotlinx.coroutines.launch
 
 /** Forbidden Video: the Friends page opened from the side dock. */
 @Composable
-fun FriendsScreen() {
+fun FriendsScreen(onOpenTitle: (id: String, type: String) -> Unit) {
+    val badgeContext = LocalContext.current
+    LaunchedEffect(Unit) { com.nuvio.tv.core.friends.FriendsBadge.markSeen(badgeContext) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocusAfterFrames(3) }
     Box(
@@ -44,8 +46,8 @@ fun FriendsScreen() {
             .padding(horizontal = 48.dp, vertical = 32.dp),
         contentAlignment = Alignment.TopStart,
     ) {
-        Box(modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth()) {
-            FriendsSettingsContent(initialFocusRequester = focus)
+        Box(modifier = Modifier.fillMaxWidth()) {
+            FriendsSettingsContent(initialFocusRequester = focus, onOpenTitle = onOpenTitle)
         }
     }
 }
@@ -61,6 +63,15 @@ fun FriendRequestPopup(profileKey: Any?, enabled: Boolean, onOpenFriends: () -> 
     var queue by remember { mutableStateOf<List<String>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
 
+    // Forbidden Video: keep the dock's Friends bubble up to date (now, then every 5 minutes).
+    LaunchedEffect(profileKey, enabled) {
+        if (!enabled) return@LaunchedEffect
+        delay(3000)
+        while (true) {
+            com.nuvio.tv.core.friends.FriendsBadge.refresh(context)
+            delay(5 * 60_000L)
+        }
+    }
     LaunchedEffect(profileKey, enabled) {
         queue = emptyList()
         if (!enabled || !Friends.isAvailable(context)) return@LaunchedEffect

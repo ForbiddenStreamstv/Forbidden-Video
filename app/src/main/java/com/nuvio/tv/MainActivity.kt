@@ -2022,6 +2022,14 @@ private fun LegacySidebarButton(
                 .align(Alignment.CenterStart)
                 .offset(x = 13.dp)
         )
+        // Forbidden Video: new friends' recommendations.
+        if (label == "Friends") {
+            com.nuvio.tv.core.friends.FriendsBadgeBubble(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = 13.dp + NuvioComponents.tokens.sidebar.iconSize - 8.dp, y = 2.dp)
+            )
+        }
         if (expanded) {
             com.nuvio.tv.ui.components.AutoResizeText(
                 text = label,

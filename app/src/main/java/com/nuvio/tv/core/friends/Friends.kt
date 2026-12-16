@@ -24,6 +24,35 @@ import java.util.concurrent.TimeUnit
  * row on Home (the website's `fv-friends-movie` catalog). Grown-up profiles only.
  */
 object Friends {
+    /** A title a friend sent. */
+    data class Rec(
+        val from: String,
+        val id: String,
+        val type: String,
+        val name: String,
+        val poster: String?,
+        val note: String?,
+        val at: Long = 0L,
+    )
+
+    suspend fun recommendations(context: Context): Result<List<Rec>> =
+        call(context, "/api/recommendations", null).map { json ->
+            val arr = json.optJSONArray("items") ?: JSONArray()
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                Rec(
+                    from = o.optString("from"),
+                    id = id,
+                    type = o.optString("type").ifBlank { "movie" },
+                    name = o.optString("name"),
+                    poster = o.optString("poster").takeIf { it.startsWith("http") },
+                    note = o.optString("note").takeIf { it.isNotBlank() },
+                    at = o.optLong("at", 0L),
+                )
+            }
+        }
+
     data class Lists(
         val friends: List<String> = emptyList(),
         val incoming: List<String> = emptyList(),

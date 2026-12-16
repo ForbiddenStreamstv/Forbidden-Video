@@ -42,7 +42,11 @@ private sealed interface FriendAction {
 
 /** Forbidden Video: Settings → Friends (add by username, answer requests, remove friends). */
 @Composable
-internal fun FriendsSettingsContent(initialFocusRequester: FocusRequester? = null) {
+internal fun FriendsSettingsContent(
+    initialFocusRequester: FocusRequester? = null,
+    // Friends page in the dock: each friend's recommendations under their name.
+    onOpenTitle: ((id: String, type: String) -> Unit)? = null,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var lists by remember { mutableStateOf<Friends.Lists?>(null) }
@@ -50,8 +54,10 @@ internal fun FriendsSettingsContent(initialFocusRequester: FocusRequester? = nul
     var action by remember { mutableStateOf<FriendAction?>(null) }
     var busy by remember { mutableStateOf(false) }
 
+    var recs by remember { mutableStateOf<List<Friends.Rec>>(emptyList()) }
     LaunchedEffect(Unit) {
         Friends.list(context).onSuccess { lists = it }.onFailure { message = it.message; lists = Friends.Lists() }
+        if (onOpenTitle != null) Friends.recommendations(context).onSuccess { recs = it }
     }
 
     fun run(block: suspend () -> Result<Friends.Lists>, done: String? = null) {
@@ -72,7 +78,7 @@ internal fun FriendsSettingsContent(initialFocusRequester: FocusRequester? = nul
     ) {
         SettingsDetailHeader(
             title = "Friends",
-            subtitle = "Add friends by their Forbidden Video username. Friends can send each other movies and shows; they show up in \"Recommended by Friends\" on Home.",
+            subtitle = "Add friends by their Forbidden Video username. Movies and shows your friends send you show up under their name on the Friends page.",
         )
         SettingsGroupCard {
             SettingsActionRow(
@@ -105,12 +111,18 @@ internal fun FriendsSettingsContent(initialFocusRequester: FocusRequester? = nul
                     Text("No friends yet.", color = NuvioTheme.colors.TextSecondary)
                 }
                 current.friends.forEach { name ->
+                    val fromFriend = recs.filter { it.from.equals(name, ignoreCase = true) }
                     SettingsActionRow(
                         title = name,
-                        subtitle = null,
+                        subtitle = if (onOpenTitle != null) {
+                            if (fromFriend.isEmpty()) null else "${fromFriend.size} recommended"
+                        } else null,
                         onClick = { action = FriendAction.Friend(name) },
                         leadingIcon = Icons.Default.Person,
                     )
+                    if (onOpenTitle != null) {
+                        FriendRecommendationRows(fromFriend, onOpenTitle)
+                    }
                 }
             }
         }
