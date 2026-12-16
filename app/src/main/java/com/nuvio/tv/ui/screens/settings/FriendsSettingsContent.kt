@@ -121,7 +121,13 @@ internal fun FriendsSettingsContent(
                         leadingIcon = Icons.Default.Person,
                     )
                     if (onOpenTitle != null) {
-                        FriendRecommendationRows(fromFriend, onOpenTitle)
+                        FriendRecommendationRows(fromFriend, onOpenTitle) { rec ->
+                            scope.launch {
+                                Friends.dismiss(context, rec.rid)
+                                    .onSuccess { recs = recs.filter { it.rid != rec.rid } }
+                                    .onFailure { message = it.message }
+                            }
+                        }
                     }
                 }
             }

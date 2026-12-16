@@ -84,12 +84,12 @@ fun RecommendToFriendsDialog(id: String, type: String, name: String, poster: Str
         val list = friends
         when {
             sentTo != null -> {
-                Text("Sent to ${sentTo!!.joinToString(", ")}. It shows up on their Home page.")
+                Text("Sent to ${sentTo!!.joinToString(", ")}. It shows up on their Friends page.")
                 Button(onClick = onDismiss, modifier = Modifier.focusRequester(firstFocus)) { Text("Done") }
             }
             list == null -> Text("Loading your friends…")
             list.isEmpty() -> {
-                Text(error ?: "You don't have any friends added yet. Add them in Settings → Friends.")
+                Text(error ?: "You don't have any friends added yet. Add them from Friends in the side menu.")
                 Button(onClick = onDismiss, modifier = Modifier.focusRequester(firstFocus)) { Text("Close") }
             }
             else -> {

@@ -26,6 +26,7 @@ import java.util.concurrent.TimeUnit
 object Friends {
     /** A title a friend sent. */
     data class Rec(
+        val rid: Long = 0L,
         val from: String,
         val id: String,
         val type: String,
@@ -42,6 +43,7 @@ object Friends {
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
                 val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 Rec(
+                    rid = o.optLong("rid", 0L),
                     from = o.optString("from"),
                     id = id,
                     type = o.optString("type").ifBlank { "movie" },
@@ -52,6 +54,10 @@ object Friends {
                 )
             }
         }
+
+    /** Take one recommendation off your Friends page. */
+    suspend fun dismiss(context: Context, rid: Long): Result<Unit> =
+        call(context, "/api/recommendations/dismiss", JSONObject().put("rid", rid)).map { }
 
     data class Lists(
         val friends: List<String> = emptyList(),
