@@ -69,7 +69,8 @@ object PosterBadgeStore {
     data class Badge(val cert: String, val rating: Float?, val genre: String, val year: String, val tag: String?)
 
     private const val PREFS = "forbidden_poster_badges"
-    private const val KEY_ENABLED = "enabled"
+    // Off by default since posters come styled from Posters+ (FORBIDDEN_POSTER_PATTERN).
+    private const val KEY_ENABLED = "enabled_v2"
     private const val KEEP_MS = 24L * 3600 * 1000
     private const val BATCH = 40
 
@@ -80,7 +81,7 @@ object PosterBadgeStore {
     @Volatile private var app: Context? = null
     @Volatile private var http: OkHttpClient? = null
 
-    var enabled by mutableStateOf(true)
+    var enabled by mutableStateOf(false)
         private set
 
     fun init(context: Context) {
@@ -88,7 +89,7 @@ object PosterBadgeStore {
         synchronized(this) {
             if (app != null) return
             val c = context.applicationContext
-            enabled = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, true)
+            enabled = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
             http = OkHttpClient.Builder()
                 .connectTimeout(10, TimeUnit.SECONDS)
                 .readTimeout(20, TimeUnit.SECONDS)
