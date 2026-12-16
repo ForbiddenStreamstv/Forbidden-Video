@@ -311,7 +311,7 @@ internal fun HomeViewModel.rebuildCatalogOrder(addons: List<Addon>) {
     synchronized(catalogStateLock) {
         val week = catalogOrder
             .filter { it.contains("fv-week-") || it.contains("fv-friends-") }
-            .sortedBy { if (it.contains("fv-week-movie")) 0 else if (it.contains("fv-week-series")) 1 else 2 }
+            .sortedBy { if (it.contains("fv-friends-")) 0 else if (it.contains("fv-week-movie")) 1 else 2 }
         if (week.isNotEmpty()) {
             catalogOrder.removeAll(week.toSet())
             catalogOrder.addAll(0, week)
