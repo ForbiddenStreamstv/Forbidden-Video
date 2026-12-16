@@ -15,7 +15,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Divider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -59,7 +61,8 @@ fun PosterOptionsDialog(
     onDismiss: () -> Unit,
     onDetails: () -> Unit,
     onToggleLibrary: () -> Unit,
-    onToggleWatched: () -> Unit
+    onToggleWatched: () -> Unit,
+    onShareWithFriends: (() -> Unit)? = null
 ) {
     val primaryFocusRequester = remember { FocusRequester() }
 
@@ -123,6 +126,19 @@ fun PosterOptionsDialog(
                     stringResource(R.string.hero_mark_watched)
                 }
             )
+        }
+        // Forbidden Video: send this title to friends.
+        if (onShareWithFriends != null) {
+            Button(
+                onClick = onShareWithFriends,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.colors(
+                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    contentColor = NuvioTheme.colors.TextPrimary
+                )
+            ) {
+                Text("Share with friends")
+            }
         }
     }
 }
@@ -231,6 +247,11 @@ fun PosterOptionsHost(
     onNavigateToDetail: (id: String, type: String, addonBaseUrl: String) -> Unit
 ) {
     val target = state.target
+    var shareTarget by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.nuvio.tv.domain.model.MetaPreview?>(null) }
+    val shareContext = androidx.compose.ui.platform.LocalContext.current
+    shareTarget?.let { item ->
+        com.nuvio.tv.ui.screens.detail.RecommendToFriendsDialog(item = item, onDismiss = { shareTarget = null })
+    }
     if (target != null) {
         val isSeries = isSeriesLikeType(target.apiType)
         PosterOptionsDialog(
@@ -260,7 +281,10 @@ fun PosterOptionsHost(
                     controller.toggleMovieWatched()
                 }
                 controller.dismiss()
-            }
+            },
+            onShareWithFriends = if (com.nuvio.tv.core.friends.Friends.isAvailable(shareContext)) {
+                { shareTarget = target; controller.dismiss() }
+            } else null
         )
     }
 

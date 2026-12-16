@@ -149,6 +149,8 @@ sealed class Screen(val route: String) {
     data object Movies : Screen("movies")
     data object TvShows : Screen("tvshows")
     data object Library : Screen("library")
+    /** Forbidden Video: friends list and requests, opened from the side dock. */
+    data object Friends : Screen("friends")
     data object Calendar : Screen("calendar")
     data object Settings : Screen("settings")
     data object Tracking : Screen("trakt")

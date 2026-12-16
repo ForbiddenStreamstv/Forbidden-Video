@@ -461,6 +461,9 @@ fun HomeScreen(
         }
     }
 
+    // Forbidden Video: title picked with "Share with friends" in the long-press menu.
+    var homeShareTarget by remember { mutableStateOf<com.nuvio.tv.domain.model.MetaPreview?>(null) }
+    val shareContext = androidx.compose.ui.platform.LocalContext.current
     val selectedPoster = posterOptionsTarget
     if (selectedPoster != null) {
         val item = selectedPoster.item
@@ -493,8 +496,14 @@ fun HomeScreen(
                     viewModel.togglePosterMovieWatched(item)
                 }
                 posterOptionsTarget = null
-            }
+            },
+            onShareWithFriends = if (com.nuvio.tv.core.friends.Friends.isAvailable(shareContext)) {
+                { homeShareTarget = item; posterOptionsTarget = null }
+            } else null
         )
+    }
+    homeShareTarget?.let { shareItem ->
+        com.nuvio.tv.ui.screens.detail.RecommendToFriendsDialog(item = shareItem, onDismiss = { homeShareTarget = null })
     }
 
     if (uiState.showPosterListPicker) {
@@ -742,7 +751,8 @@ private fun HomePosterOptionsDialog(
     onDismiss: () -> Unit,
     onDetails: () -> Unit,
     onToggleLibrary: () -> Unit,
-    onToggleWatched: () -> Unit
+    onToggleWatched: () -> Unit,
+    onShareWithFriends: (() -> Unit)? = null
 ) {
     val primaryFocusRequester = remember { FocusRequester() }
 
@@ -806,6 +816,19 @@ private fun HomePosterOptionsDialog(
                     stringResource(R.string.hero_mark_watched)
                 }
             )
+        }
+        // Forbidden Video: send this title to friends.
+        if (onShareWithFriends != null) {
+            Button(
+                onClick = onShareWithFriends,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.colors(
+                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    contentColor = NuvioTheme.colors.TextPrimary
+                )
+            ) {
+                Text("Share with friends")
+            }
         }
     }
 }

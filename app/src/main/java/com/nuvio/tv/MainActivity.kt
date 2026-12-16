@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
@@ -1139,6 +1140,7 @@ open class MainActivity : ComponentActivity() {
                             add(Screen.Movies.route)
                             add(Screen.TvShows.route)
                             add(Screen.Library.route)
+                            add(Screen.Friends.route)
                             add(Screen.Calendar.route)
                             add(Screen.Settings.route)
                             if (discoverLocation == DiscoverLocation.IN_SIDEBAR) {
@@ -1202,6 +1204,16 @@ open class MainActivity : ComponentActivity() {
                                     iconRes = R.raw.sidebar_library
                                 )
                             )
+                            // Forbidden Video: friends (grown-up profiles).
+                            if (!kidsProfileActive) {
+                                add(
+                                    DrawerItem(
+                                        route = Screen.Friends.route,
+                                        label = "Friends",
+                                        icon = Icons.Default.People
+                                    )
+                                )
+                            }
                             add(
                                 DrawerItem(
                                     route = Screen.Calendar.route,
@@ -1220,8 +1232,20 @@ open class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                    // Forbidden Video: pop-up for new friend requests when the app opens.
+                    com.nuvio.tv.ui.screens.settings.FriendRequestPopup(
+                        profileKey = activeProfile?.id,
+                        enabled = activeProfile != null && activeProfile?.isKids != true,
+                        onOpenFriends = {
+                            navController.navigate(Screen.Friends.route) {
+                                popUpTo(navController.graph.startDestinationId) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    )
                     LaunchedEffect(activeProfile?.isKids, currentRoute) {
-                        if (activeProfile?.isKids == true && currentRoute?.startsWith(Screen.Settings.route) == true) {
+                        if (activeProfile?.isKids == true && (currentRoute?.startsWith(Screen.Settings.route) == true || currentRoute == Screen.Friends.route)) {
                             navController.navigate(Screen.Home.route) {
                                 popUpTo(navController.graph.startDestinationId) { saveState = false }
                                 launchSingleTop = true

@@ -1331,6 +1331,10 @@ private fun PlaybackNavHost(
             )
         }
 
+        rootComposable(Screen.Friends.route) {
+            com.nuvio.tv.ui.screens.settings.FriendsScreen()
+        }
+
         rootComposable(Screen.Library.route) {
             LibraryScreen(
                 showBuiltInHeader = !hideBuiltInHeaders,

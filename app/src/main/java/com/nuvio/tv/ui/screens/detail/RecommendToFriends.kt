@@ -36,9 +36,17 @@ import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.launch
 
 /** Forbidden Video: pick friends and an optional ready-made note, then send this title to them. */
+@Composable
+fun RecommendToFriendsDialog(meta: Meta, onDismiss: () -> Unit) =
+    RecommendToFriendsDialog(meta.id, meta.apiType, meta.name, meta.poster, onDismiss)
+
+@Composable
+fun RecommendToFriendsDialog(item: com.nuvio.tv.domain.model.MetaPreview, onDismiss: () -> Unit) =
+    RecommendToFriendsDialog(item.id, item.apiType, item.name, item.poster, onDismiss)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun RecommendToFriendsDialog(meta: Meta, onDismiss: () -> Unit) {
+fun RecommendToFriendsDialog(id: String, type: String, name: String, poster: String?, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var friends by remember { mutableStateOf<List<String>?>(null) }
@@ -70,7 +78,7 @@ fun RecommendToFriendsDialog(meta: Meta, onDismiss: () -> Unit) {
     NuvioDialog(
         onDismiss = onDismiss,
         title = "Recommend to friends",
-        subtitle = meta.name,
+        subtitle = name,
         width = 560.dp,
     ) {
         val list = friends
@@ -130,7 +138,7 @@ fun RecommendToFriendsDialog(meta: Meta, onDismiss: () -> Unit) {
                                 error = null
                                 scope.launch {
                                     Friends.recommend(
-                                        context, picked.toList(), meta.id, meta.apiType, meta.name, meta.poster, note,
+                                        context, picked.toList(), id, type, name, poster, note,
                                     ).onSuccess { sentTo = it }.onFailure { error = it.message }
                                     sending = false
                                 }
