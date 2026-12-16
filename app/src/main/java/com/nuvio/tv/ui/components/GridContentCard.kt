@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import android.view.KeyEvent as AndroidKeyEvent
@@ -337,6 +338,11 @@ fun GridContentCard(
                             .heightIn(max = cardHeight * 0.35f)
                             .padding(horizontal = NuvioTheme.spacing.lg, vertical = 14.dp)
                     )
+                }
+
+                // Forbidden Video poster badges (rating, genre · ★, "#8 Today" …).
+                if (!globalLandscape && item.poster != PLACEHOLDER_IMAGE_URL) {
+                    PosterBadgeOverlay(item)
                 }
 
                 if (isWatched) {

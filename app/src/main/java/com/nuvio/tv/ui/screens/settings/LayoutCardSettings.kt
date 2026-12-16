@@ -285,6 +285,20 @@ internal fun LayoutPosterCardSection(
     uiState: LayoutSettingsUiState,
     onEvent: (LayoutSettingsEvent) -> Unit
 ) {
+    // Forbidden Video poster badges (rating, genre · ★, "#8 Today", "In Cinema", "New").
+    val badgeContext = androidx.compose.ui.platform.LocalContext.current
+    com.nuvio.tv.ui.components.PosterBadgeStore.init(badgeContext)
+    SettingsToggleRow(
+        title = "Poster badges",
+        subtitle = "Age rating, genre, star rating and tags like \"#8 Today\" or \"In Cinema\" on posters",
+        checked = com.nuvio.tv.ui.components.PosterBadgeStore.enabled,
+        onToggle = {
+            com.nuvio.tv.ui.components.PosterBadgeStore.setEnabled(
+                badgeContext, !com.nuvio.tv.ui.components.PosterBadgeStore.enabled
+            )
+        }
+    )
+
     val widthOptions = listOf(
         PresetOption(stringResource(R.string.layout_preset_compact), 104),
         PresetOption(stringResource(R.string.layout_preset_dense), 112),

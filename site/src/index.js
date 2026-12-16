@@ -9,6 +9,7 @@ import { handleCatalogs, kidsBuildTick } from "./catalogs.js";
 // Every-minute schedules (all five run side by side; each builds its own share of the kids lists).
 const KIDS_CRONS = ["* * * * *", "*/1 * * * *", "0-59 * * * *", "0-59/1 * * * *", "* 0-23 * * *"];
 import { handleRatings } from "./ratings.js";
+import { handleBadges } from "./badges.js";
 import { handleBackup } from "./backup.js";
 import { handleParty, PartyRoom, partyInvitePage } from "./party.js";
 export { PartyRoom };
@@ -55,6 +56,10 @@ export default {
     if (url.pathname === "/api/ratings" && request.method === "POST") {
       try { return await handleRatings(request, env, authUser); }
       catch (e) { return new Response(JSON.stringify({ ratings: {} }), { headers: { "Content-Type": "application/json" } }); }
+    }
+    if (url.pathname === "/api/badges" && request.method === "POST") {
+      try { return await handleBadges(request, env, authUser); }
+      catch (e) { return new Response(JSON.stringify({ badges: {} }), { headers: { "Content-Type": "application/json" } }); }
     }
     if (url.pathname.startsWith("/catalogs/")) {
       try { return await handleCatalogs(request, env, ctx, url); }
