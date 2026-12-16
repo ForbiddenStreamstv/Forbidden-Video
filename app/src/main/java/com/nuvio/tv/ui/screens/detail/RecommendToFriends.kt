@@ -50,6 +50,7 @@ fun RecommendToFriendsDialog(id: String, type: String, name: String, poster: Str
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var friends by remember { mutableStateOf<List<String>?>(null) }
+    var nicknames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var error by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
     var sentTo by remember { mutableStateOf<List<String>?>(null) }
@@ -59,7 +60,7 @@ fun RecommendToFriendsDialog(id: String, type: String, name: String, poster: Str
 
     LaunchedEffect(Unit) {
         Friends.list(context)
-            .onSuccess { friends = it.friends }
+            .onSuccess { friends = it.friends; nicknames = it.nicknames }
             .onFailure { error = it.message; friends = emptyList() }
     }
     LaunchedEffect(friends, sentTo) {
@@ -84,7 +85,7 @@ fun RecommendToFriendsDialog(id: String, type: String, name: String, poster: Str
         val list = friends
         when {
             sentTo != null -> {
-                Text("Sent to ${sentTo!!.joinToString(", ")}. It shows up on their Friends page.")
+                Text("Sent to ${sentTo!!.joinToString(", ") { nicknames[it] ?: it }}. It shows up on their Friends page.")
                 Button(onClick = onDismiss, modifier = Modifier.focusRequester(firstFocus)) { Text("Done") }
             }
             list == null -> Text("Loading your friends…")
@@ -111,7 +112,7 @@ fun RecommendToFriendsDialog(id: String, type: String, name: String, poster: Str
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (on) Icon(Icons.Default.Check, contentDescription = null)
-                                    Text(name)
+                                    Text(nicknames[name] ?: name)
                                 }
                             }
                         }

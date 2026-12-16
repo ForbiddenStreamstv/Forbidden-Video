@@ -63,7 +63,11 @@ object Friends {
         val friends: List<String> = emptyList(),
         val incoming: List<String> = emptyList(),
         val outgoing: List<String> = emptyList(),
-    )
+        /** username -> the name you gave that friend (only you see it). */
+        val nicknames: Map<String, String> = emptyMap(),
+    ) {
+        fun displayName(username: String): String = nicknames[username] ?: username
+    }
 
     @EntryPoint
     @InstallIn(SingletonComponent::class)
@@ -128,7 +132,15 @@ object Friends {
             val arr = optJSONArray(key) ?: return emptyList()
             return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optString("username")?.takeIf { n -> n.isNotBlank() } }
         }
-        return Lists(names("friends"), names("incoming"), names("outgoing"))
+        val nick = HashMap<String, String>()
+        optJSONArray("friends")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val n = o.optString("nickname")
+                if (n.isNotBlank()) nick[o.optString("username")] = n
+            }
+        }
+        return Lists(names("friends"), names("incoming"), names("outgoing"), nick)
     }
 
     suspend fun list(context: Context): Result<Lists> = call(context, "/api/friends", null).map { it.toLists() }
@@ -139,6 +151,10 @@ object Friends {
 
     suspend fun respond(context: Context, username: String, accept: Boolean): Result<Lists> =
         call(context, "/api/friends/respond", JSONObject().put("username", username).put("accept", accept)).map { it.toLists() }
+
+    /** Set the name you see for a friend; blank goes back to their username. */
+    suspend fun setNickname(context: Context, username: String, nickname: String): Result<Lists> =
+        call(context, "/api/friends/nickname", JSONObject().put("username", username).put("nickname", nickname.trim())).map { it.toLists() }
 
     suspend fun remove(context: Context, username: String): Result<Lists> =
         call(context, "/api/friends/remove", JSONObject().put("username", username)).map { it.toLists() }

@@ -38,6 +38,7 @@ private sealed interface FriendAction {
     data class Incoming(val name: String) : FriendAction
     data class Outgoing(val name: String) : FriendAction
     data class Friend(val name: String) : FriendAction
+    data class Rename(val name: String) : FriendAction
 }
 
 /** Forbidden Video: Settings → Friends (add by username, answer requests, remove friends). */
@@ -112,11 +113,13 @@ internal fun FriendsSettingsContent(
                 }
                 current.friends.forEach { name ->
                     val fromFriend = recs.filter { it.from.equals(name, ignoreCase = true) }
+                    val shown = current.displayName(name)
                     SettingsActionRow(
-                        title = name,
-                        subtitle = if (onOpenTitle != null) {
-                            if (fromFriend.isEmpty()) null else "${fromFriend.size} recommended"
-                        } else null,
+                        title = shown,
+                        subtitle = listOfNotNull(
+                            name.takeIf { shown != name }?.let { "@$it" },
+                            if (onOpenTitle != null && fromFriend.isNotEmpty()) "${fromFriend.size} recommended" else null,
+                        ).joinToString(" · ").ifBlank { null },
                         onClick = { action = FriendAction.Friend(name) },
                         leadingIcon = Icons.Default.Person,
                     )
@@ -182,10 +185,20 @@ internal fun FriendsSettingsContent(
             onDismiss = { action = null },
         )
         is FriendAction.Friend -> ChoiceDialog(
-            title = a.name,
-            subtitle = "Remove ${a.name} from your friends? Recommendations between you are deleted too.",
-            options = listOf("Remove friend" to { run({ Friends.remove(context, a.name) }, "Removed ${a.name}") }),
+            title = current.displayName(a.name),
+            subtitle = if (current.displayName(a.name) != a.name) "Username: ${a.name}" else "What do you want to do?",
+            options = listOf(
+                "Change name" to { action = FriendAction.Rename(a.name) },
+                "Remove friend" to { run({ Friends.remove(context, a.name) }, "Removed ${current.displayName(a.name)}") },
+            ),
             onDismiss = { action = null },
+        )
+        is FriendAction.Rename -> RenameFriendDialog(
+            username = a.name,
+            current = current.nicknames[a.name].orEmpty(),
+            busy = busy,
+            onDismiss = { action = null },
+            onSave = { nickname -> run({ Friends.setNickname(context, a.name, nickname) }) },
         )
     }
 }
@@ -207,6 +220,40 @@ private fun AddFriendDialog(busy: Boolean, onDismiss: () -> Unit, onSend: (Strin
             Button(onClick = { if (username.isNotBlank() && !busy) onSend(username) }, enabled = username.isNotBlank() && !busy) {
                 Text(if (busy) "Sending…" else "Send request")
             }
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.colors(containerColor = NuvioTheme.colors.BackgroundCard, contentColor = NuvioTheme.colors.TextPrimary),
+            ) { Text("Cancel") }
+        }
+    }
+}
+
+@Composable
+private fun RenameFriendDialog(
+    username: String,
+    current: String,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var nickname by remember { mutableStateOf(current) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocusAfterFrames() }
+    NuvioDialog(
+        onDismiss = onDismiss,
+        title = "Change name",
+        subtitle = "The name you see for $username in the app. Only you see it. Leave it empty to use their username.",
+        width = 520.dp,
+    ) {
+        InputField(
+            value = nickname,
+            onValueChange = { nickname = it.take(40) },
+            placeholder = username,
+            onImeAction = { if (!busy) onSave(nickname) },
+            modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+            Button(onClick = { if (!busy) onSave(nickname) }, enabled = !busy) { Text(if (busy) "Saving…" else "Save") }
             Button(
                 onClick = onDismiss,
                 colors = ButtonDefaults.colors(containerColor = NuvioTheme.colors.BackgroundCard, contentColor = NuvioTheme.colors.TextPrimary),

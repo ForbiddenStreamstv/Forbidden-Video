@@ -26,6 +26,7 @@ export async function handleFriends(request, env, url, authUser) {
   if (path === "/api/friends/request" && request.method === "POST") return sendRequest(env, me, body);
   if (path === "/api/friends/respond" && request.method === "POST") return respond(env, me, body);
   if (path === "/api/friends/remove" && request.method === "POST") return removeFriend(env, me, body);
+  if (path === "/api/friends/nickname" && request.method === "POST") return setNickname(env, me, body);
   if (path === "/api/recommend" && request.method === "POST") return recommend(env, me, body);
   if (path === "/api/recommendations" && request.method === "GET") return listRecs(env, me);
   if (path === "/api/recommendations/dismiss" && request.method === "POST") {
@@ -42,6 +43,7 @@ async function ensureTables(env) {
     env.DB.prepare("CREATE INDEX IF NOT EXISTS friends_b ON friends (user_b)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS recommendations (id INTEGER PRIMARY KEY AUTOINCREMENT, from_user INTEGER, to_user INTEGER, meta_id TEXT, type TEXT, name TEXT, poster TEXT, note TEXT, created_at INTEGER)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS recs_to ON recommendations (to_user, created_at)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS friend_nicknames (user_id INTEGER, friend_id INTEGER, nickname TEXT, PRIMARY KEY (user_id, friend_id))"),
   ]);
 }
 
@@ -60,12 +62,13 @@ async function findUser(env, raw) {
 
 async function listFriends(env, myId) {
   const rows = await env.DB.prepare(
-    "SELECT f.status, f.requested_by, u.username FROM friends f JOIN users u ON u.id = CASE WHEN f.user_a = ?1 THEN f.user_b ELSE f.user_a END " +
-    "WHERE f.user_a = ?1 OR f.user_b = ?1 ORDER BY u.username"
+    "SELECT f.status, f.requested_by, u.username, n.nickname FROM friends f JOIN users u ON u.id = CASE WHEN f.user_a = ?1 THEN f.user_b ELSE f.user_a END " +
+    "LEFT JOIN friend_nicknames n ON n.user_id = ?1 AND n.friend_id = u.id " +
+    "WHERE f.user_a = ?1 OR f.user_b = ?1 ORDER BY lower(COALESCE(n.nickname, u.username))"
   ).bind(myId).all();
   const out = { friends: [], incoming: [], outgoing: [] };
   for (const r of rows.results || []) {
-    if (r.status === "accepted") out.friends.push({ username: r.username });
+    if (r.status === "accepted") out.friends.push(r.nickname ? { username: r.username, nickname: r.nickname } : { username: r.username });
     else if (r.requested_by === myId) out.outgoing.push({ username: r.username });
     else out.incoming.push({ username: r.username });
   }
@@ -111,6 +114,20 @@ async function respond(env, me, body) {
   return json({ ok: true, ...(await listFriends(env, me.id)) });
 }
 
+// The name you see for a friend (only you see it). Empty nickname = back to their username.
+async function setNickname(env, me, body) {
+  const other = await findUser(env, body.username);
+  if (!other) return json({ error: "No account with that username." }, 404);
+  const nickname = String(body.nickname || "").replace(/\s+/g, " ").trim().slice(0, 40);
+  if (nickname) {
+    await env.DB.prepare("INSERT INTO friend_nicknames (user_id, friend_id, nickname) VALUES (?, ?, ?) ON CONFLICT (user_id, friend_id) DO UPDATE SET nickname = excluded.nickname")
+      .bind(me.id, other.id, nickname).run();
+  } else {
+    await env.DB.prepare("DELETE FROM friend_nicknames WHERE user_id = ? AND friend_id = ?").bind(me.id, other.id).run();
+  }
+  return json({ ok: true, ...(await listFriends(env, me.id)) });
+}
+
 async function removeFriend(env, me, body) {
   const other = await findUser(env, body.username);
   if (other) {
@@ -118,6 +135,7 @@ async function removeFriend(env, me, body) {
     await env.DB.batch([
       env.DB.prepare("DELETE FROM friends WHERE user_a = ? AND user_b = ?").bind(a, b),
       env.DB.prepare("DELETE FROM recommendations WHERE (from_user = ?1 AND to_user = ?2) OR (from_user = ?2 AND to_user = ?1)").bind(me.id, other.id),
+      env.DB.prepare("DELETE FROM friend_nicknames WHERE (user_id = ?1 AND friend_id = ?2) OR (user_id = ?2 AND friend_id = ?1)").bind(me.id, other.id),
     ]);
   }
   return json({ ok: true, ...(await listFriends(env, me.id)) });
