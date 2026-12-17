@@ -4,7 +4,8 @@ CREATE TABLE IF NOT EXISTS users (
   username TEXT NOT NULL UNIQUE,
   pass_hash TEXT NOT NULL,
   salt TEXT NOT NULL,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  disabled INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,
@@ -49,3 +50,6 @@ CREATE TABLE IF NOT EXISTS backups (
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (user_id, name)
 );
+
+-- Existing databases made before the account on/off switch need this once:
+--   ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0;

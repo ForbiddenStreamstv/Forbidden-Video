@@ -6,6 +6,9 @@
 //   GET  /api/addons                                 -> {addons:[{url,name}]}
 //   PUT  /api/addons    {addons:[{url,name}]}        (replaces the list, keeps order)
 //   POST /api/password  {current, next}              (change password)
+//   POST /api/username  {username, password}         (change username; apps stay signed in)
+//   POST /api/account/active {active}                (turn the account off/on; off signs the apps out
+//                                                    and blocks app sign-in, the website still works)
 //   POST /api/ratings   {items:[{id,type}]}          age ratings for kids profiles (see ratings.js)
 //   /api/party/...                                   watch parties (see party.js)
 //   /api/backup, /api/backup/file                    profile backup for the TV app (see backup.js)
@@ -77,6 +80,8 @@ async function route(request, env, path) {
   if (path === "/api/addons" && m === "GET") return getAddons(request, env);
   if (path === "/api/addons" && m === "PUT") return putAddons(request, env);
   if (path === "/api/password" && m === "POST") return changePassword(request, env);
+  if (path === "/api/username" && m === "POST") return changeUsername(request, env);
+  if (path === "/api/account/active" && m === "POST") return setActive(request, env);
   if (path === "/api/ratings" && m === "POST") return handleRatings(request, env, authUser);
   if (path.startsWith("/api/party/")) return handleParty(request, env, new URL(request.url), authUser);
   if (path === "/api/backup" || path === "/api/backup/file") return handleBackup(request, env, authUser);
@@ -118,7 +123,7 @@ async function login(request, env) {
     return json({ error: `Too many tries. Wait ${LOCK_MINUTES} minutes and try again.` }, 429);
   }
 
-  const user = await env.DB.prepare("SELECT id, pass_hash, salt FROM users WHERE username = ?").bind(username).first();
+  const user = await env.DB.prepare("SELECT id, pass_hash, salt, disabled FROM users WHERE username = ?").bind(username).first();
   const ok = user && timingSafeEqual(await hashPassword(password, user.salt), user.pass_hash);
   if (!ok) {
     await env.DB.prepare(
@@ -128,6 +133,10 @@ async function login(request, env) {
     return json({ error: "Wrong username or password." }, 401);
   }
   await env.DB.prepare("DELETE FROM login_attempts WHERE username = ?").bind(username).run();
+  // A turned-off account can still sign in on the website (to turn itself back on), but not in the apps.
+  if (user.disabled && request.headers.get("X-FV-Client") !== "web") {
+    return json({ error: "This account is turned off. Turn it back on at forbiddentv.com under Account." }, 403);
+  }
   const token = await newSession(env, user.id);
   return json({ token, username });
 }
@@ -155,13 +164,49 @@ async function changePassword(request, env) {
   return json({ ok: true });
 }
 
+async function changeUsername(request, env) {
+  const user = await authUser(request, env);
+  if (!user) return json({ error: "Please sign in again." }, 401);
+  const body = await readJson(request);
+  const username = cleanUsername(body.username);
+  if (!username) return json({ error: "Username must be 3–32 letters, numbers, dots, dashes or underscores." }, 400);
+  const row = await env.DB.prepare("SELECT pass_hash, salt FROM users WHERE id = ?").bind(user.id).first();
+  if (!timingSafeEqual(await hashPassword(String(body.password || ""), row.salt), row.pass_hash)) {
+    return json({ error: "Password is wrong." }, 400);
+  }
+  if (username === user.username) return json({ ok: true, username });
+  const taken = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(username).first();
+  if (taken) return json({ error: "That username is taken." }, 409);
+  try {
+    await env.DB.prepare("UPDATE users SET username = ? WHERE id = ?").bind(username, user.id).run();
+  } catch {
+    return json({ error: "That username is taken." }, 409);
+  }
+  return json({ ok: true, username });
+}
+
+// Turn the account off (apps signed out and can't sign in) or back on.
+async function setActive(request, env) {
+  const user = await authUser(request, env);
+  if (!user) return json({ error: "Please sign in again." }, 401);
+  const body = await readJson(request);
+  const active = body.active !== false;
+  await env.DB.prepare("UPDATE users SET disabled = ? WHERE id = ?").bind(active ? 0 : 1, user.id).run();
+  if (!active) {
+    // Sign out the TV, phone and other browsers; keep this browser so it can turn the account back on.
+    await env.DB.prepare("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?").bind(user.id, await sha256(bearer(request))).run();
+  }
+  return json({ ok: true, active });
+}
+
 // ---------- addons ----------
 
 async function getAddons(request, env) {
   const user = await authUser(request, env);
   if (!user) return json({ error: "Please sign in again." }, 401);
   const rows = await env.DB.prepare("SELECT url, name FROM addons WHERE user_id = ? ORDER BY position").bind(user.id).all();
-  return json({ username: user.username, addons: rows.results || [] });
+  const state = await env.DB.prepare("SELECT disabled FROM users WHERE id = ?").bind(user.id).first();
+  return json({ username: user.username, active: !(state && state.disabled), addons: rows.results || [] });
 }
 
 async function putAddons(request, env) {
