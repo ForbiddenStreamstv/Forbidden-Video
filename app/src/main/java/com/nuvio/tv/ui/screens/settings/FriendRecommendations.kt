@@ -78,13 +78,21 @@ private fun RecRow(
         com.nuvio.tv.ui.components.NuvioDialog(
             onDismiss = { removeTarget = null },
             title = rec.name,
-            subtitle = "Recommended by ${rec.from}",
+            subtitle = rec.note?.let { "${rec.from}: “$it”" } ?: "Recommended by ${rec.from}",
             width = 460.dp,
         ) {
             androidx.tv.material3.Button(
-                onClick = { onRemove(rec); removeTarget = null },
+                onClick = { removeTarget = null; onOpenTitle(rec.id, rec.type) },
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
-            ) { Text("Remove from list") }
+            ) { Text("Play") }
+            androidx.tv.material3.Button(
+                onClick = { onRemove(rec); removeTarget = null },
+                modifier = Modifier.fillMaxWidth(),
+                colors = androidx.tv.material3.ButtonDefaults.colors(
+                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    contentColor = Color(0xFFFF8A80),
+                ),
+            ) { Text("Delete") }
             androidx.tv.material3.Button(
                 onClick = { removeTarget = null },
                 modifier = Modifier.fillMaxWidth(),
@@ -107,7 +115,8 @@ private fun RecRow(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
         ) {
             items(items, key = { it.type + it.id }) { rec ->
-                RecPoster(rec, onLongClick = { removeTarget = rec }) { onOpenTitle(rec.id, rec.type) }
+                // Forbidden Video: tap -> pop-up with Play / Delete (no hold menu).
+                RecPoster(rec) { removeTarget = rec }
             }
         }
     }
@@ -115,7 +124,7 @@ private fun RecRow(
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun RecPoster(rec: Friends.Rec, onLongClick: () -> Unit, onClick: () -> Unit) {
+private fun RecPoster(rec: Friends.Rec, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier.width(120.dp),
@@ -124,7 +133,6 @@ private fun RecPoster(rec: Friends.Rec, onLongClick: () -> Unit, onClick: () -> 
     ) {
         Card(
             onClick = onClick,
-            onLongClick = onLongClick,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
