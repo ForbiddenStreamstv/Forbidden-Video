@@ -20,10 +20,9 @@ import { handleRatings } from "./ratings.js";
 import { handleBackup } from "./backup.js";
 import { handleParty, PartyRoom, partyInvitePage } from "./party.js";
 import { gate } from "./gate.js";
+import { owner, planBlocked, planActive } from "./owner.js";
 
 export { PartyRoom };
-
-import { planActive } from "./owner.js";
 
 const ITERATIONS = 100000; // Workers' PBKDF2 maximum
 const SESSION_DAYS = 365;
@@ -37,6 +36,11 @@ export default {
     // Master site login in front of the website pages (see gate.js).
     const gated = await gate(request, env, url);
     if (gated) return gated;
+    // Owner page (master login): give accounts 1/3/6/12 months or Unlimited (see owner.js).
+    if (url.pathname === "/owner" || url.pathname.startsWith("/owner/")) return owner(request, env, url);
+    // TV and phone apps of an account with no time left get the renew message.
+    const blocked = await planBlocked(request, env);
+    if (blocked) return blocked;
     // Short address for the Downloader app: forbiddentv.com/apk -> newest TV app.
     // Phone app: forbiddentv.com/phone -> newest phone build.
     if (url.pathname === "/phone" || url.pathname === "/phone/" || url.pathname === "/mobile") {
