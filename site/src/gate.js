@@ -34,12 +34,13 @@ async function sign(env, msg) {
   return toHex(await crypto.subtle.sign("HMAC", key, enc.encode(msg)));
 }
 
-async function passed(request, env) {
+export async function passed(request, env) {
   const m = /(?:^|;\s*)fv_gate=(\d+)\.([0-9a-f]{64})(?:;|$)/.exec(request.headers.get("Cookie") || "");
   return !!m && Number(m[1]) > Date.now() && same(await sign(env, m[1]), m[2]);
 }
 
 // Returns a Response when the request is the master login's business, otherwise null.
+// (passed and page are also used by the owner page, owner.js.)
 export async function gate(request, env, url) {
   const cfg = config(env);
   if (!cfg) return null;
@@ -63,6 +64,7 @@ async function signIn(request, env, cfg, url) {
   try { form = await request.formData(); } catch {}
   const user = String((form && form.get("username")) || "").trim().toLowerCase();
   const pass = String((form && form.get("password")) || "");
+  const next = String((form && form.get("next")) || "") === "/owner" ? "/owner" : "/";
   const userOk = same(user, cfg.user);
   const passOk = same(await pbkdf2(pass, cfg.salt), cfg.hash);
   if (!(userOk && passOk)) {
@@ -71,21 +73,21 @@ async function signIn(request, env, cfg, url) {
       "INSERT INTO login_attempts (username, fails, last_at) VALUES (?, 1, ?) " +
       "ON CONFLICT(username) DO UPDATE SET fails = CASE WHEN ? - last_at > ? THEN 1 ELSE fails + 1 END, last_at = ?"
     ).bind(who, now, now, LOCK_MINUTES * 60000, now).run();
-    return page("Wrong username or password.", 401);
+    return page("Wrong username or password.", 401, next);
   }
   await env.DB.prepare("DELETE FROM login_attempts WHERE username = ?").bind(who).run();
   const expires = String(Date.now() + DAYS * 86400000);
   return new Response(null, {
     status: 303,
     headers: {
-      Location: new URL("/", url).toString(),
+      Location: new URL(next, url).toString(),
       "Set-Cookie": `fv_gate=${expires}.${await sign(env, expires)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly; Secure; SameSite=Lax`,
       "Cache-Control": "no-store",
     },
   });
 }
 
-function page(error, status) {
+export function page(error, status, next = "/") {
   const err = error ? `<div class="err">${error.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])}</div>` : "";
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -120,6 +122,7 @@ function page(error, status) {
     <p>Plug in the revolution</p>
   </header>
   <form method="post" action="/gate">
+    <input type="hidden" name="next" value="${next === "/owner" ? "/owner" : "/"}">
     <label for="u">Username</label>
     <input id="u" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" required autofocus>
     <label for="p">Password</label>

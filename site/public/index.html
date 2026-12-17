@@ -92,14 +92,10 @@
   /* account settings */
   .setting { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 0 16px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
   .setting small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
-  .switch { position: relative; width: 52px; height: 30px; flex: none; margin: 0; }
-  .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
-  .switch span { position: absolute; inset: 0; border-radius: 999px; background: #3a4530; cursor: pointer; transition: background .15s; }
-  .switch span::before { content: ""; position: absolute; width: 24px; height: 24px; left: 3px; top: 3px; border-radius: 50%; background: #fff; transition: transform .15s; }
-  .switch input:checked + span { background: var(--green); }
-  .switch input:checked + span::before { transform: translateX(22px); }
-  .switch input:focus-visible + span { box-shadow: 0 0 0 3px rgba(123,193,58,.35); }
-  .switch input:disabled + span { opacity: .6; cursor: default; }
+  .plan { flex: none; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+  .plan.on { background: rgba(123,193,58,.16); color: var(--green-hi); }
+  .plan.unl { background: rgba(30,136,229,.18); color: #7cc0ff; }
+  .plan.off { background: rgba(229,72,77,.16); color: #ff8a8d; }
   details + details { margin-top: 12px; }
 </style>
 </head>
@@ -183,10 +179,9 @@
       <h2>Account</h2>
       <p class="sub">Signed in as <b id="acctUser"></b></p>
       <div class="setting">
-        <div><b id="activeTitle">Account on</b><small id="activeNote">Your TV and phone apps can sign in and sync.</small></div>
-        <label class="switch" title="Turn your account on or off"><input type="checkbox" id="activeToggle" checked aria-label="Account on"><span></span></label>
+        <div><b>Plan</b><small id="planNote"></small></div>
+        <span class="plan" id="planTag"></span>
       </div>
-      <div class="msg" id="activeMsg" style="margin-top:-6px"></div>
       <details>
         <summary>Change username</summary>
         <form id="unForm">
@@ -294,7 +289,7 @@
     let profiles = [];
     let updated = 0;
     try {
-      const res = await fetch("/api/backup/file?name=profiles", { headers: { Authorization: "Bearer " + token } });
+      const res = await fetch("/api/backup/file?name=profiles", { headers: { Authorization: "Bearer " + token, "X-FV-Client": "web" } });
       if (res.status === 401) return signOutLocal();
       if (res.ok) {
         const file = await res.json();
@@ -390,33 +385,21 @@
     } catch (err) { msg($("pwMsg"), err.message); }
   });
 
-  // ----- account on/off and username -----
-  function setActiveUI(active) {
-    $("activeToggle").checked = active;
-    $("activeTitle").textContent = active ? "Account on" : "Account off";
-    $("activeNote").textContent = active
-      ? "Your TV and phone apps can sign in and sync."
-      : "Off: your TV and phone apps are signed out and can't sign in. You can still sign in here to turn it back on.";
+  // ----- plan (set by the owner) and username -----
+  function setPlanUI(until, active) {
+    const day = (ms) => new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+    let tag = "Ran out", cls = "off", note = "Your TV and phone apps can't sign in until your plan is renewed. Message @forbiddenstreams on Telegram to renew.";
+    if (active && until === -1) {
+      tag = "Unlimited"; cls = "unl"; note = "Your TV and phone apps can sign in and sync.";
+    } else if (active) {
+      tag = "Active"; cls = "on"; note = "Your TV and phone apps work until " + day(until) + ".";
+    } else if (until == null) {
+      tag = "Not active yet"; note = "Your TV and phone apps will work once your plan is turned on. Message @forbiddenstreams on Telegram to get started.";
+    }
+    $("planTag").textContent = tag;
+    $("planTag").className = "plan " + cls;
+    $("planNote").textContent = note;
   }
-  $("activeToggle").addEventListener("change", async () => {
-    const active = $("activeToggle").checked;
-    if (!active && !confirm("Turn off your account? Your TV and phone apps will be signed out and can't sign in until you turn it back on here.")) {
-      $("activeToggle").checked = true;
-      return;
-    }
-    $("activeToggle").disabled = true;
-    msg($("activeMsg"), "");
-    try {
-      await api("POST", "/api/account/active", { active });
-      setActiveUI(active);
-      msg($("activeMsg"), active ? "Account turned on." : "Account turned off.", true);
-    } catch (err) {
-      $("activeToggle").checked = !active;
-      msg($("activeMsg"), err.message);
-    } finally {
-      $("activeToggle").disabled = false;
-    }
-  });
 
   $("unForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -543,7 +526,7 @@
       const data = await api("GET", "/api/addons");
       addons = data.addons || [];
       setUser(data.username);
-      setActiveUI(data.active !== false);
+      setPlanUI(data.plan_until, data.active !== false);
       $("hello").textContent = "These load on your TV every time the app opens.";
       show(true);
       render();
