@@ -84,6 +84,22 @@ fun FirstLaunchSignInScreen(
             horizontalArrangement = Arrangement.spacedBy(48.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Forbidden Video: expired account -> show the QR code to renew in place of the logo.
+            val renew = state.message?.contains("Scan the QR code", ignoreCase = true) == true
+            if (renew) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.renew_qr),
+                        contentDescription = "QR code to renew: @forbiddenstreams on Telegram",
+                        modifier = Modifier.height(330.dp)
+                    )
+                    Text("Scan to renew", color = green, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+            } else
             Column(
                 modifier = Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
