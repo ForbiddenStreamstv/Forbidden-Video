@@ -1,4 +1,5 @@
-// Owner page at /owner (behind the master login): give each account 1, 3, 6 or 12 months, or Unlimited.
+// Owner page at /owner (behind the master login): give each account 1, 3, 6 or 12 months, or Unlimited,
+// or delete an account with everything that belongs to it.
 // users.paid_until: NULL = never turned on (new accounts), -1 = Unlimited, otherwise the end time in ms.
 // An account without time left still signs in on the website, but the TV and phone apps can't
 // sign in and their calls are refused with the "renew" message (the TV shows the renew QR code).
@@ -70,6 +71,30 @@ export async function owner(request, env, url) {
     await env.DB.prepare("UPDATE users SET paid_until = ?, disabled = 0 WHERE id = ?").bind(until, id).run();
     return json({ ok: true, id, paid_until: until });
   }
+  if (url.pathname === "/owner/api/delete" && request.method === "POST") {
+    if (request.headers.get("X-FV-Owner") !== "1") return json({ error: "Not allowed." }, 403);
+    let body = {};
+    try { body = await request.json(); } catch {}
+    const id = Number(body.id);
+    const row = await env.DB.prepare("SELECT username FROM users WHERE id = ?").bind(id).first();
+    if (!row) return json({ error: "That account doesn't exist." }, 404);
+    // Everything that belongs to the account. A table this setup doesn't have is skipped.
+    const steps = [
+      ["DELETE FROM sessions WHERE user_id = ?", [id]],
+      ["DELETE FROM addons WHERE user_id = ?", [id]],
+      ["DELETE FROM backups WHERE user_id = ?", [id]],
+      ["DELETE FROM backups_history WHERE user_id = ?", [id]],
+      ["DELETE FROM friends WHERE user_a = ? OR user_b = ?", [id, id]],
+      ["DELETE FROM recommendations WHERE from_user = ? OR to_user = ?", [id, id]],
+      ["DELETE FROM friend_nicknames WHERE user_id = ? OR friend_id = ?", [id, id]],
+      ["DELETE FROM login_attempts WHERE username = ?", [row.username]],
+    ];
+    for (const [sql, args] of steps) {
+      try { await env.DB.prepare(sql).bind(...args).run(); } catch {}
+    }
+    await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(id).run();
+    return json({ ok: true, id });
+  }
   return json({ error: "Not found" }, 404);
 }
 
@@ -107,6 +132,8 @@ function ownerPage() {
     font-weight: 700; font-size: 14px; cursor: pointer; }
   .btns button:hover { border-color: #7bc13a; color: #9be05a; }
   .btns button.stop:hover { border-color: #e5484d; color: #ff8a8d; }
+  .btns button.del { margin-left: auto; border-color: rgba(229,72,77,.45); color: #ff8a8d; background: transparent; }
+  .btns button.del:hover { border-color: #e5484d; background: rgba(229,72,77,.12); color: #ff8a8d; }
   .btns button:disabled { opacity: .5; cursor: default; }
   .msg { min-height: 20px; font-size: 13px; color: #9be05a; margin-top: 6px; }
   .msg.err { color: #ff8a8d; }
@@ -178,6 +205,29 @@ function ownerPage() {
         });
         btns.append(b);
       });
+      const del = document.createElement("button"); del.textContent = "Delete account"; del.className = "del";
+      del.addEventListener("click", async () => {
+        const typed = prompt("Delete " + u.username + " for good? This removes the account with its addons, saved profiles and friends, and can't be undone. Type the username to confirm:");
+        if (typed === null) return;
+        if (typed.trim().toLowerCase() !== u.username) {
+          msg.className = "msg err"; msg.textContent = "The username didn't match, so nothing was deleted.";
+          return;
+        }
+        btns.querySelectorAll("button").forEach((x) => (x.disabled = true));
+        msg.className = "msg"; msg.textContent = "Deleting…";
+        try {
+          const r = await fetch("/owner/api/delete", { method: "POST", headers: { "Content-Type": "application/json", "X-FV-Owner": "1" }, body: JSON.stringify({ id: u.id }) });
+          const d = await r.json().catch(() => ({}));
+          if (r.status === 401) { location.reload(); return; }
+          if (!r.ok) throw new Error(d.error || "Something went wrong.");
+          users = users.filter((x) => x.id !== u.id);
+          render();
+        } catch (err) {
+          msg.className = "msg err"; msg.textContent = err.message;
+          btns.querySelectorAll("button").forEach((x) => (x.disabled = false));
+        }
+      });
+      btns.append(del);
       card.append(top, btns, msg);
       list.append(card);
     });

@@ -51,7 +51,8 @@ behind it. Delete both secrets to turn the master login off.
 ## Plans (owner page)
 
 `/owner` (behind the master login) lists every account with buttons for 1, 3, 6 or 12 months,
-Unlimited and Stop (`src/owner.js`). `users.paid_until` holds the end time (-1 = Unlimited, NULL =
+Unlimited and Stop, plus Delete account (`src/owner.js`; asks for the username, then removes the account
+with its sessions, addons, saved profiles, friends and recommendations). `users.paid_until` holds the end time (-1 = Unlimited, NULL =
 never turned on, which is how new accounts start). When an account has no time left the website still
 signs in and shows "Ran out", but the TV and phone apps can't sign in and every app call gets
 `401 {"code":"renew"}` with "Your account ran out. Scan the QR code to renew." Adding months while
