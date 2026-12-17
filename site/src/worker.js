@@ -17,6 +17,7 @@ import { handleCatalogs } from "./catalogs.js";
 import { handleRatings } from "./ratings.js";
 import { handleBackup } from "./backup.js";
 import { handleParty, PartyRoom, partyInvitePage } from "./party.js";
+import { gate } from "./gate.js";
 
 export { PartyRoom };
 
@@ -29,6 +30,9 @@ const LOCK_MINUTES = 15;
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // Master site login in front of the website pages (see gate.js).
+    const gated = await gate(request, env, url);
+    if (gated) return gated;
     // Short address for the Downloader app: forbiddentv.com/apk -> newest TV app.
     // Phone app: forbiddentv.com/phone -> newest phone build.
     if (url.pathname === "/phone" || url.pathname === "/phone/" || url.pathname === "/mobile") {

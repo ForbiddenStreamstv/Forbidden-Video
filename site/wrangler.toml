@@ -7,6 +7,8 @@ workers_dev = true
 [assets]
 directory = "./public"
 binding = "ASSETS"
+# These pages reach the worker first, so the master login (src/gate.js) can show in front of them.
+run_worker_first = ["/", "/index.html", "/gate"]
 
 [[d1_databases]]
 binding = "DB"
