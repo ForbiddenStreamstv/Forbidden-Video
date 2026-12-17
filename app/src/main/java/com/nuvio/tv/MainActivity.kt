@@ -787,6 +787,9 @@ open class MainActivity : ComponentActivity() {
                     if (!surfaceContentReady) {
                         // Still loading auth state; nothing to show yet.
                     } else if (
+                        // Forbidden Video: never show Nuvio's own account QR sign-in after install;
+                        // the Forbidden Video sign-in above already signed this TV in.
+                        FORBIDDEN_SHOW_NUVIO_ACCOUNT_ONBOARDING &&
                         hasSeenAuthQrOnFirstLaunch == false &&
                         authState !is AuthState.FullAccount &&
                         !onboardingCompletedThisSession
@@ -2690,3 +2693,6 @@ object LocaleCache {
     @Volatile
     var localeTag: String = UNSET
 }
+
+/** Forbidden Video: Nuvio's account QR onboarding screen is off (it can't sign in to anything here). */
+private const val FORBIDDEN_SHOW_NUVIO_ACCOUNT_ONBOARDING = false
