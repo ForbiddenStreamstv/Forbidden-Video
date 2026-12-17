@@ -92,7 +92,7 @@ private fun RecRow(
                     containerColor = NuvioTheme.colors.BackgroundCard,
                     contentColor = Color(0xFFFF8A80),
                 ),
-            ) { Text("Delete") }
+            ) { Text("Remove from list") }
             androidx.tv.material3.Button(
                 onClick = { removeTarget = null },
                 modifier = Modifier.fillMaxWidth(),
