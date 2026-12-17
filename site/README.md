@@ -36,3 +36,23 @@ address, set a repo **variable** `ACCOUNT_SITE_URL` and rebuild the APK.
 | GET | `/api/addons` | – | Bearer token; returns `{addons:[{url,name}]}` |
 | PUT | `/api/addons` | `{addons:[{url,name}]}` | Bearer token; replaces the list |
 | POST | `/api/password` | `{current, next}` | Bearer token; signs out other devices |
+
+## Master site login
+
+The website's pages sit behind one master username and password (`src/gate.js`). They are kept
+only as Cloudflare secrets on the worker, never in this repo:
+
+- `GATE` = `username:saltHex:pbkdf2Hex` (PBKDF2-SHA256, 100,000 rounds)
+- `GATE_KEY` = random text that signs the 30-day login cookie (changing it signs every browser out)
+
+The TV and phone apps' `/api` calls, `/apk`, `/phone`, catalogs and watch-party invites are not
+behind it. Delete both secrets to turn the master login off.
+
+## Plans (owner page)
+
+`/owner` (behind the master login) lists every account with buttons for 1, 3, 6 or 12 months,
+Unlimited and Stop (`src/owner.js`). `users.paid_until` holds the end time (-1 = Unlimited, NULL =
+never turned on, which is how new accounts start). When an account has no time left the website still
+signs in and shows "Ran out", but the TV and phone apps can't sign in and every app call gets
+`401 {"code":"renew"}` with "Your account ran out. Scan the QR code to renew." Adding months while
+time is left adds them after the current end.

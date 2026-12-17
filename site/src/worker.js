@@ -6,6 +6,8 @@
 //   GET  /api/addons                                 -> {addons:[{url,name}]}
 //   PUT  /api/addons    {addons:[{url,name}]}        (replaces the list, keeps order)
 //   POST /api/password  {current, next}              (change password)
+//   POST /api/username  {username, password}         (change username; apps stay signed in)
+// Plans (1/3/6/12 months or Unlimited) are given on the owner page, /owner (see owner.js).
 //   POST /api/ratings   {items:[{id,type}]}          age ratings for kids profiles (see ratings.js)
 //   /api/party/...                                   watch parties (see party.js)
 //   /api/backup, /api/backup/file                    profile backup for the TV app (see backup.js)
@@ -17,6 +19,8 @@ import { handleCatalogs } from "./catalogs.js";
 import { handleRatings } from "./ratings.js";
 import { handleBackup } from "./backup.js";
 import { handleParty, PartyRoom, partyInvitePage } from "./party.js";
+import { gate } from "./gate.js";
+import { owner, planBlocked, planActive } from "./owner.js";
 
 export { PartyRoom };
 
@@ -29,6 +33,14 @@ const LOCK_MINUTES = 15;
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // Master site login in front of the website pages (see gate.js).
+    const gated = await gate(request, env, url);
+    if (gated) return gated;
+    // Owner page (master login): give accounts 1/3/6/12 months or Unlimited (see owner.js).
+    if (url.pathname === "/owner" || url.pathname.startsWith("/owner/")) return owner(request, env, url);
+    // TV and phone apps of an account with no time left get the renew message.
+    const blocked = await planBlocked(request, env);
+    if (blocked) return blocked;
     // Short address for the Downloader app: forbiddentv.com/apk -> newest TV app.
     // Phone app: forbiddentv.com/phone -> newest phone build.
     if (url.pathname === "/phone" || url.pathname === "/phone/" || url.pathname === "/mobile") {
@@ -73,6 +85,7 @@ async function route(request, env, path) {
   if (path === "/api/addons" && m === "GET") return getAddons(request, env);
   if (path === "/api/addons" && m === "PUT") return putAddons(request, env);
   if (path === "/api/password" && m === "POST") return changePassword(request, env);
+  if (path === "/api/username" && m === "POST") return changeUsername(request, env);
   if (path === "/api/ratings" && m === "POST") return handleRatings(request, env, authUser);
   if (path.startsWith("/api/party/")) return handleParty(request, env, new URL(request.url), authUser);
   if (path === "/api/backup" || path === "/api/backup/file") return handleBackup(request, env, authUser);
@@ -114,7 +127,7 @@ async function login(request, env) {
     return json({ error: `Too many tries. Wait ${LOCK_MINUTES} minutes and try again.` }, 429);
   }
 
-  const user = await env.DB.prepare("SELECT id, pass_hash, salt FROM users WHERE username = ?").bind(username).first();
+  const user = await env.DB.prepare("SELECT id, pass_hash, salt, disabled, paid_until FROM users WHERE username = ?").bind(username).first();
   const ok = user && timingSafeEqual(await hashPassword(password, user.salt), user.pass_hash);
   if (!ok) {
     await env.DB.prepare(
@@ -124,6 +137,10 @@ async function login(request, env) {
     return json({ error: "Wrong username or password." }, 401);
   }
   await env.DB.prepare("DELETE FROM login_attempts WHERE username = ?").bind(username).run();
+  // An account with no time left can still sign in on the website, but not in the TV and phone apps.
+  if ((user.disabled || !planActive(user.paid_until)) && request.headers.get("X-FV-Client") !== "web") {
+    return json({ error: "Your account ran out. Scan the QR code to renew.", code: "renew" }, 403);
+  }
   const token = await newSession(env, user.id);
   return json({ token, username });
 }
@@ -151,13 +168,36 @@ async function changePassword(request, env) {
   return json({ ok: true });
 }
 
+async function changeUsername(request, env) {
+  const user = await authUser(request, env);
+  if (!user) return json({ error: "Please sign in again." }, 401);
+  const body = await readJson(request);
+  const username = cleanUsername(body.username);
+  if (!username) return json({ error: "Username must be 3–32 letters, numbers, dots, dashes or underscores." }, 400);
+  const row = await env.DB.prepare("SELECT pass_hash, salt FROM users WHERE id = ?").bind(user.id).first();
+  if (!timingSafeEqual(await hashPassword(String(body.password || ""), row.salt), row.pass_hash)) {
+    return json({ error: "Password is wrong." }, 400);
+  }
+  if (username === user.username) return json({ ok: true, username });
+  const taken = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(username).first();
+  if (taken) return json({ error: "That username is taken." }, 409);
+  try {
+    await env.DB.prepare("UPDATE users SET username = ? WHERE id = ?").bind(username, user.id).run();
+  } catch {
+    return json({ error: "That username is taken." }, 409);
+  }
+  return json({ ok: true, username });
+}
+
 // ---------- addons ----------
 
 async function getAddons(request, env) {
   const user = await authUser(request, env);
   if (!user) return json({ error: "Please sign in again." }, 401);
   const rows = await env.DB.prepare("SELECT url, name FROM addons WHERE user_id = ? ORDER BY position").bind(user.id).all();
-  return json({ username: user.username, addons: rows.results || [] });
+  const state = await env.DB.prepare("SELECT disabled, paid_until FROM users WHERE id = ?").bind(user.id).first();
+  const active = !!state && !state.disabled && planActive(state.paid_until);
+  return json({ username: user.username, active, plan_until: state ? state.paid_until : null, addons: rows.results || [] });
 }
 
 async function putAddons(request, env) {

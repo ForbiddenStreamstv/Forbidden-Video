@@ -53,8 +53,6 @@
   .tv { display: flex; gap: 12px; align-items: flex-start; color: var(--muted); font-size: 14px; }
   .tv b { color: var(--text); }
   details summary { cursor: pointer; color: var(--muted); }
-  footer { text-align: center; color: #5d6a55; font-size: 12px; margin-top: 30px; }
-  footer a { color: #7d8a74; }
   .hidden { display: none !important; }
   /* top bar + menu */
   .bar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px;
@@ -91,6 +89,14 @@
   .tag { display: inline-block; margin-top: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
     background: rgba(123,193,58,.15); color: var(--green-hi); }
   .tag.kids { background: rgba(255,196,0,.14); color: #ffd25a; }
+  /* account settings */
+  .setting { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 0 16px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+  .setting small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .plan { flex: none; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+  .plan.on { background: rgba(123,193,58,.16); color: var(--green-hi); }
+  .plan.unl { background: rgba(30,136,229,.18); color: #7cc0ff; }
+  .plan.off { background: rgba(229,72,77,.16); color: #ff8a8d; }
+  details + details { margin-top: 12px; }
 </style>
 </head>
 <body>
@@ -172,6 +178,21 @@
     <div class="card">
       <h2>Account</h2>
       <p class="sub">Signed in as <b id="acctUser"></b></p>
+      <div class="setting">
+        <div><b>Plan</b><small id="planNote"></small></div>
+        <span class="plan" id="planTag"></span>
+      </div>
+      <details>
+        <summary>Change username</summary>
+        <form id="unForm">
+          <label for="newUser">New username</label>
+          <input id="newUser" autocomplete="username" required minlength="3" maxlength="32" autocapitalize="off" spellcheck="false">
+          <label for="unPass">Password</label>
+          <input id="unPass" type="password" autocomplete="current-password" required>
+          <button class="primary" type="submit">Change username</button>
+          <div class="msg" id="unMsg"></div>
+        </form>
+      </details>
       <details>
         <summary>Change password</summary>
         <form id="pwForm">
@@ -188,8 +209,6 @@
    </div>
   </section>
 
-  <footer>Forbidden Video is free software (GPL-3.0), based on Nuvio TV.
-    <a href="https://github.com/ForbiddenStreamstv/Forbidden-Video">Source</a></footer>
 </main>
 
 <script>
@@ -203,7 +222,7 @@
   async function api(method, path, body) {
     const res = await fetch(path, {
       method,
-      headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) },
+      headers: { "Content-Type": "application/json", "X-FV-Client": "web", ...(token ? { Authorization: "Bearer " + token } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
     let data = {};
@@ -270,7 +289,7 @@
     let profiles = [];
     let updated = 0;
     try {
-      const res = await fetch("/api/backup/file?name=profiles", { headers: { Authorization: "Bearer " + token } });
+      const res = await fetch("/api/backup/file?name=profiles", { headers: { Authorization: "Bearer " + token, "X-FV-Client": "web" } });
       if (res.status === 401) return signOutLocal();
       if (res.ok) {
         const file = await res.json();
@@ -364,6 +383,32 @@
       $("cur").value = ""; $("nxt").value = "";
       msg($("pwMsg"), "Password changed. Other devices were signed out.", true);
     } catch (err) { msg($("pwMsg"), err.message); }
+  });
+
+  // ----- plan (set by the owner) and username -----
+  function setPlanUI(until, active) {
+    const day = (ms) => new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+    let tag = "Ran out", cls = "off", note = "Your TV and phone apps can't sign in until your plan is renewed. Message @forbiddenstreams on Telegram to renew.";
+    if (active && until === -1) {
+      tag = "Unlimited"; cls = "unl"; note = "Your TV and phone apps can sign in and sync.";
+    } else if (active) {
+      tag = "Active"; cls = "on"; note = "Your TV and phone apps work until " + day(until) + ".";
+    } else if (until == null) {
+      tag = "Not active yet"; note = "Your TV and phone apps will work once your plan is turned on. Message @forbiddenstreams on Telegram to get started.";
+    }
+    $("planTag").textContent = tag;
+    $("planTag").className = "plan " + cls;
+    $("planNote").textContent = note;
+  }
+
+  $("unForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const data = await api("POST", "/api/username", { username: $("newUser").value, password: $("unPass").value });
+      setUser(data.username);
+      $("newUser").value = ""; $("unPass").value = "";
+      msg($("unMsg"), `Username changed to ${data.username}. Use it next time you sign in.`, true);
+    } catch (err) { msg($("unMsg"), err.message); }
   });
 
   // ----- addons -----
@@ -481,6 +526,7 @@
       const data = await api("GET", "/api/addons");
       addons = data.addons || [];
       setUser(data.username);
+      setPlanUI(data.plan_until, data.active !== false);
       $("hello").textContent = "These load on your TV every time the app opens.";
       show(true);
       render();
