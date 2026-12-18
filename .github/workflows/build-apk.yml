@@ -34,23 +34,46 @@ jobs:
           cache: gradle
 
       # Android only installs an update signed with the same key as the installed app.
-      # Until a release key is added as repo secrets, keep the same debug key from build to build.
-      - name: Reuse the same signing key between builds
+      # One permanent key, kept in the Actions cache (like the phone app). It's made once if missing;
+      # a SIGNING_KEYSTORE_BASE64 secret (with its passwords) takes over if one is ever added.
+      - name: Restore the signing key
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: forbidden-video-debug-keystore-v1
+          path: ~/fv-signing/forbidden-tv.jks
+          key: forbidden-video-tv-signing-key-v1
 
-      - name: Restore release signing key (if set up)
+      - name: Set up the signing key
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SECRET_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SECRET_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SECRET_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
+          mkdir -p ~/fv-signing
           if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
             echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-          else
-            echo "CI_USE_DEBUG_SIGNING=true" >> "$GITHUB_ENV"
+            {
+              echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/release.jks"
+              echo "SIGNING_STORE_PASSWORD=$SECRET_STORE_PASSWORD"
+              echo "SIGNING_KEY_ALIAS=$SECRET_KEY_ALIAS"
+              echo "SIGNING_KEY_PASSWORD=$SECRET_KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            exit 0
           fi
+          if [ ! -f ~/fv-signing/forbidden-tv.jks ]; then
+            echo "No signing key yet: making one (TVs need one reinstall after this)."
+            keytool -genkeypair -keystore ~/fv-signing/forbidden-tv.jks -storetype JKS \
+              -alias forbidden -keyalg RSA -keysize 2048 -validity 36500 \
+              -storepass forbiddenvideo -keypass forbiddenvideo \
+              -dname "CN=Forbidden Video TV, O=Forbidden Streams"
+          fi
+          keytool -list -v -keystore ~/fv-signing/forbidden-tv.jks -storepass forbiddenvideo | grep -m1 SHA256
+          {
+            echo "SIGNING_KEYSTORE_PATH=$HOME/fv-signing/forbidden-tv.jks"
+            echo "SIGNING_STORE_PASSWORD=forbiddenvideo"
+            echo "SIGNING_KEY_ALIAS=forbidden"
+            echo "SIGNING_KEY_PASSWORD=forbiddenvideo"
+          } >> "$GITHUB_ENV"
 
       - name: Write local.properties from secrets
         env:
@@ -92,10 +115,6 @@ jobs:
           echo "ACCOUNT_SITE_URL=$url" >> "$GITHUB_ENV"
 
       - name: Build release APKs
-        env:
-          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleFullRelease --stacktrace \
