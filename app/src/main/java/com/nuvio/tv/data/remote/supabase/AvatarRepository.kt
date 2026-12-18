@@ -127,36 +127,36 @@ class AvatarRepository @Inject constructor(
 
     /** The cartoon-people set (Dec 17): no longer offered, still shown for profiles that use one. */
     private val cartoonAvatars = listOf(
-        AvatarCatalogItem(id = "fv-p-ace", displayName = "Ace", imageUrl = "https://forbiddentv.com/avatars/ace.png", category = "people", sortOrder = 0, bgColor = "#B6E3F4"),
-        AvatarCatalogItem(id = "fv-p-buddy", displayName = "Buddy", imageUrl = "https://forbiddentv.com/avatars/buddy.png", category = "people", sortOrder = 1, bgColor = "#C0AEDE"),
-        AvatarCatalogItem(id = "fv-p-champ", displayName = "Champ", imageUrl = "https://forbiddentv.com/avatars/champ.png", category = "people", sortOrder = 2, bgColor = "#D1D4F9"),
-        AvatarCatalogItem(id = "fv-p-dash", displayName = "Dash", imageUrl = "https://forbiddentv.com/avatars/dash.png", category = "people", sortOrder = 3, bgColor = "#FFD5DC"),
-        AvatarCatalogItem(id = "fv-p-echo", displayName = "Echo", imageUrl = "https://forbiddentv.com/avatars/echo.png", category = "people", sortOrder = 4, bgColor = "#FFDFBF"),
-        AvatarCatalogItem(id = "fv-p-flash", displayName = "Flash", imageUrl = "https://forbiddentv.com/avatars/flash.png", category = "people", sortOrder = 5, bgColor = "#A7F3D0"),
-        AvatarCatalogItem(id = "fv-p-gigi", displayName = "Gigi", imageUrl = "https://forbiddentv.com/avatars/gigi.png", category = "people", sortOrder = 6, bgColor = "#FDE68A"),
-        AvatarCatalogItem(id = "fv-p-happy", displayName = "Happy", imageUrl = "https://forbiddentv.com/avatars/happy.png", category = "people", sortOrder = 7, bgColor = "#FECACA"),
-        AvatarCatalogItem(id = "fv-p-ivy", displayName = "Ivy", imageUrl = "https://forbiddentv.com/avatars/ivy.png", category = "people", sortOrder = 8, bgColor = "#BAE6FD"),
-        AvatarCatalogItem(id = "fv-p-jazz", displayName = "Jazz", imageUrl = "https://forbiddentv.com/avatars/jazz.png", category = "people", sortOrder = 9, bgColor = "#DDD6FE"),
-        AvatarCatalogItem(id = "fv-p-kiki", displayName = "Kiki", imageUrl = "https://forbiddentv.com/avatars/kiki.png", category = "people", sortOrder = 10, bgColor = "#B6E3F4"),
-        AvatarCatalogItem(id = "fv-p-lucky", displayName = "Lucky", imageUrl = "https://forbiddentv.com/avatars/lucky.png", category = "people", sortOrder = 11, bgColor = "#C0AEDE"),
-        AvatarCatalogItem(id = "fv-p-mojo", displayName = "Mojo", imageUrl = "https://forbiddentv.com/avatars/mojo.png", category = "people", sortOrder = 12, bgColor = "#D1D4F9"),
-        AvatarCatalogItem(id = "fv-p-nova", displayName = "Nova", imageUrl = "https://forbiddentv.com/avatars/nova.png", category = "people", sortOrder = 13, bgColor = "#FFD5DC"),
-        AvatarCatalogItem(id = "fv-p-ozzy", displayName = "Ozzy", imageUrl = "https://forbiddentv.com/avatars/ozzy.png", category = "people", sortOrder = 14, bgColor = "#FFDFBF"),
-        AvatarCatalogItem(id = "fv-p-pixie", displayName = "Pixie", imageUrl = "https://forbiddentv.com/avatars/pixie.png", category = "people", sortOrder = 15, bgColor = "#A7F3D0"),
-        AvatarCatalogItem(id = "fv-p-quinn", displayName = "Quinn", imageUrl = "https://forbiddentv.com/avatars/quinn.png", category = "people", sortOrder = 16, bgColor = "#FDE68A"),
-        AvatarCatalogItem(id = "fv-p-rio", displayName = "Rio", imageUrl = "https://forbiddentv.com/avatars/rio.png", category = "people", sortOrder = 17, bgColor = "#FECACA"),
-        AvatarCatalogItem(id = "fv-p-sunny", displayName = "Sunny", imageUrl = "https://forbiddentv.com/avatars/sunny.png", category = "people", sortOrder = 18, bgColor = "#BAE6FD"),
-        AvatarCatalogItem(id = "fv-p-tiger", displayName = "Tiger", imageUrl = "https://forbiddentv.com/avatars/tiger.png", category = "people", sortOrder = 19, bgColor = "#DDD6FE"),
-        AvatarCatalogItem(id = "fv-p-uno", displayName = "Uno", imageUrl = "https://forbiddentv.com/avatars/uno.png", category = "people", sortOrder = 20, bgColor = "#B6E3F4"),
-        AvatarCatalogItem(id = "fv-p-vibe", displayName = "Vibe", imageUrl = "https://forbiddentv.com/avatars/vibe.png", category = "people", sortOrder = 21, bgColor = "#C0AEDE"),
-        AvatarCatalogItem(id = "fv-p-wiz", displayName = "Wiz", imageUrl = "https://forbiddentv.com/avatars/wiz.png", category = "people", sortOrder = 22, bgColor = "#D1D4F9"),
-        AvatarCatalogItem(id = "fv-p-yoyo", displayName = "Yoyo", imageUrl = "https://forbiddentv.com/avatars/yoyo.png", category = "people", sortOrder = 23, bgColor = "#FFD5DC"),
-        AvatarCatalogItem(id = "fv-p-ziggy", displayName = "Ziggy", imageUrl = "https://forbiddentv.com/avatars/ziggy.png", category = "people", sortOrder = 24, bgColor = "#FFDFBF"),
-        AvatarCatalogItem(id = "fv-p-bubbles", displayName = "Bubbles", imageUrl = "https://forbiddentv.com/avatars/bubbles.png", category = "people", sortOrder = 25, bgColor = "#A7F3D0"),
-        AvatarCatalogItem(id = "fv-p-rocket", displayName = "Rocket", imageUrl = "https://forbiddentv.com/avatars/rocket.png", category = "people", sortOrder = 26, bgColor = "#FDE68A"),
-        AvatarCatalogItem(id = "fv-p-sparky", displayName = "Sparky", imageUrl = "https://forbiddentv.com/avatars/sparky.png", category = "people", sortOrder = 27, bgColor = "#FECACA"),
-        AvatarCatalogItem(id = "fv-p-peanut", displayName = "Peanut", imageUrl = "https://forbiddentv.com/avatars/peanut.png", category = "people", sortOrder = 28, bgColor = "#BAE6FD"),
-        AvatarCatalogItem(id = "fv-p-blaze", displayName = "Blaze", imageUrl = "https://forbiddentv.com/avatars/blaze.png", category = "people", sortOrder = 29, bgColor = "#DDD6FE")
+        AvatarCatalogItem(id = "fv-p-ace", displayName = "Ace", imageUrl = "https://forbiddentv.com/avatars/ace.png", category = "2d", sortOrder = 0, bgColor = "#B6E3F4"),
+        AvatarCatalogItem(id = "fv-p-buddy", displayName = "Buddy", imageUrl = "https://forbiddentv.com/avatars/buddy.png", category = "2d", sortOrder = 1, bgColor = "#C0AEDE"),
+        AvatarCatalogItem(id = "fv-p-champ", displayName = "Champ", imageUrl = "https://forbiddentv.com/avatars/champ.png", category = "2d", sortOrder = 2, bgColor = "#D1D4F9"),
+        AvatarCatalogItem(id = "fv-p-dash", displayName = "Dash", imageUrl = "https://forbiddentv.com/avatars/dash.png", category = "2d", sortOrder = 3, bgColor = "#FFD5DC"),
+        AvatarCatalogItem(id = "fv-p-echo", displayName = "Echo", imageUrl = "https://forbiddentv.com/avatars/echo.png", category = "2d", sortOrder = 4, bgColor = "#FFDFBF"),
+        AvatarCatalogItem(id = "fv-p-flash", displayName = "Flash", imageUrl = "https://forbiddentv.com/avatars/flash.png", category = "2d", sortOrder = 5, bgColor = "#A7F3D0"),
+        AvatarCatalogItem(id = "fv-p-gigi", displayName = "Gigi", imageUrl = "https://forbiddentv.com/avatars/gigi.png", category = "2d", sortOrder = 6, bgColor = "#FDE68A"),
+        AvatarCatalogItem(id = "fv-p-happy", displayName = "Happy", imageUrl = "https://forbiddentv.com/avatars/happy.png", category = "2d", sortOrder = 7, bgColor = "#FECACA"),
+        AvatarCatalogItem(id = "fv-p-ivy", displayName = "Ivy", imageUrl = "https://forbiddentv.com/avatars/ivy.png", category = "2d", sortOrder = 8, bgColor = "#BAE6FD"),
+        AvatarCatalogItem(id = "fv-p-jazz", displayName = "Jazz", imageUrl = "https://forbiddentv.com/avatars/jazz.png", category = "2d", sortOrder = 9, bgColor = "#DDD6FE"),
+        AvatarCatalogItem(id = "fv-p-kiki", displayName = "Kiki", imageUrl = "https://forbiddentv.com/avatars/kiki.png", category = "2d", sortOrder = 10, bgColor = "#B6E3F4"),
+        AvatarCatalogItem(id = "fv-p-lucky", displayName = "Lucky", imageUrl = "https://forbiddentv.com/avatars/lucky.png", category = "2d", sortOrder = 11, bgColor = "#C0AEDE"),
+        AvatarCatalogItem(id = "fv-p-mojo", displayName = "Mojo", imageUrl = "https://forbiddentv.com/avatars/mojo.png", category = "2d", sortOrder = 12, bgColor = "#D1D4F9"),
+        AvatarCatalogItem(id = "fv-p-nova", displayName = "Nova", imageUrl = "https://forbiddentv.com/avatars/nova.png", category = "2d", sortOrder = 13, bgColor = "#FFD5DC"),
+        AvatarCatalogItem(id = "fv-p-ozzy", displayName = "Ozzy", imageUrl = "https://forbiddentv.com/avatars/ozzy.png", category = "2d", sortOrder = 14, bgColor = "#FFDFBF"),
+        AvatarCatalogItem(id = "fv-p-pixie", displayName = "Pixie", imageUrl = "https://forbiddentv.com/avatars/pixie.png", category = "2d", sortOrder = 15, bgColor = "#A7F3D0"),
+        AvatarCatalogItem(id = "fv-p-quinn", displayName = "Quinn", imageUrl = "https://forbiddentv.com/avatars/quinn.png", category = "2d", sortOrder = 16, bgColor = "#FDE68A"),
+        AvatarCatalogItem(id = "fv-p-rio", displayName = "Rio", imageUrl = "https://forbiddentv.com/avatars/rio.png", category = "2d", sortOrder = 17, bgColor = "#FECACA"),
+        AvatarCatalogItem(id = "fv-p-sunny", displayName = "Sunny", imageUrl = "https://forbiddentv.com/avatars/sunny.png", category = "2d", sortOrder = 18, bgColor = "#BAE6FD"),
+        AvatarCatalogItem(id = "fv-p-tiger", displayName = "Tiger", imageUrl = "https://forbiddentv.com/avatars/tiger.png", category = "2d", sortOrder = 19, bgColor = "#DDD6FE"),
+        AvatarCatalogItem(id = "fv-p-uno", displayName = "Uno", imageUrl = "https://forbiddentv.com/avatars/uno.png", category = "2d", sortOrder = 20, bgColor = "#B6E3F4"),
+        AvatarCatalogItem(id = "fv-p-vibe", displayName = "Vibe", imageUrl = "https://forbiddentv.com/avatars/vibe.png", category = "2d", sortOrder = 21, bgColor = "#C0AEDE"),
+        AvatarCatalogItem(id = "fv-p-wiz", displayName = "Wiz", imageUrl = "https://forbiddentv.com/avatars/wiz.png", category = "2d", sortOrder = 22, bgColor = "#D1D4F9"),
+        AvatarCatalogItem(id = "fv-p-yoyo", displayName = "Yoyo", imageUrl = "https://forbiddentv.com/avatars/yoyo.png", category = "2d", sortOrder = 23, bgColor = "#FFD5DC"),
+        AvatarCatalogItem(id = "fv-p-ziggy", displayName = "Ziggy", imageUrl = "https://forbiddentv.com/avatars/ziggy.png", category = "2d", sortOrder = 24, bgColor = "#FFDFBF"),
+        AvatarCatalogItem(id = "fv-p-bubbles", displayName = "Bubbles", imageUrl = "https://forbiddentv.com/avatars/bubbles.png", category = "2d", sortOrder = 25, bgColor = "#A7F3D0"),
+        AvatarCatalogItem(id = "fv-p-rocket", displayName = "Rocket", imageUrl = "https://forbiddentv.com/avatars/rocket.png", category = "2d", sortOrder = 26, bgColor = "#FDE68A"),
+        AvatarCatalogItem(id = "fv-p-sparky", displayName = "Sparky", imageUrl = "https://forbiddentv.com/avatars/sparky.png", category = "2d", sortOrder = 27, bgColor = "#FECACA"),
+        AvatarCatalogItem(id = "fv-p-peanut", displayName = "Peanut", imageUrl = "https://forbiddentv.com/avatars/peanut.png", category = "2d", sortOrder = 28, bgColor = "#BAE6FD"),
+        AvatarCatalogItem(id = "fv-p-blaze", displayName = "Blaze", imageUrl = "https://forbiddentv.com/avatars/blaze.png", category = "2d", sortOrder = 29, bgColor = "#DDD6FE")
     )
 
     /** The first avatar set (bundled): no longer offered, still shown for profiles that use one. */
@@ -187,7 +187,8 @@ class AvatarRepository @Inject constructor(
     )
 
     @Suppress("UNUSED_PARAMETER")
-    suspend fun getAvatarCatalog(hasMemberAccess: Boolean = false): List<AvatarCatalogItem> = bundledAvatars
+    // Forbidden Video: 3D characters, then the 2D cartoon people.
+    suspend fun getAvatarCatalog(hasMemberAccess: Boolean = false): List<AvatarCatalogItem> = bundledAvatars + cartoonAvatars
 
     @Suppress("unused")
     private suspend fun getServerAvatarCatalog(hasMemberAccess: Boolean = false): List<AvatarCatalogItem> {

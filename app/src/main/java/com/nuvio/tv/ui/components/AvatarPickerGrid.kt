@@ -68,7 +68,7 @@ import coil3.request.crossfade
 import com.nuvio.tv.R
 import com.nuvio.tv.data.remote.supabase.AvatarCatalogItem
 
-private val PinnedAvatarCategories = listOf("anime", "animation", "tv", "movie", "gaming")
+private val PinnedAvatarCategories = listOf("3d", "2d", "anime", "animation", "tv", "movie", "gaming")
 
 @Composable
 fun AvatarPickerGrid(
@@ -385,6 +385,8 @@ private fun categoryLabel(category: String): String {
         "movie" -> stringResource(R.string.profile_avatar_category_movie)
         "tv" -> stringResource(R.string.profile_avatar_category_tv)
         "gaming" -> stringResource(R.string.profile_avatar_category_gaming)
+        "3d" -> "3D"
+        "2d" -> "2D"
         else -> category.replaceFirstChar { it.uppercase() }
     }
 }
