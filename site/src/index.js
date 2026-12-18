@@ -11,6 +11,7 @@ const KIDS_CRONS = ["* * * * *", "*/1 * * * *", "0-59 * * * *", "0-59/1 * * * *"
 import { handleRatings } from "./ratings.js";
 import { handleBadges } from "./badges.js";
 import { handleFriends, friendsCatalog } from "./friends.js";
+import { handleAvatar } from "./avatars.js";
 import { handleBackup } from "./backup.js";
 import { handleParty, PartyRoom, partyInvitePage } from "./party.js";
 export { PartyRoom };
@@ -72,6 +73,7 @@ export default {
       try { return await friendsCatalog(request, env, authUser); }
       catch (e) { return new Response(JSON.stringify({ metas: [] }), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } }); }
     }
+    if (url.pathname.startsWith("/avatars/")) return handleAvatar(request, env, ctx, url);
     if (url.pathname.startsWith("/catalogs/")) {
       try { return await handleCatalogs(request, env, ctx, url); }
       catch (e) { return new Response(JSON.stringify({ metas: [] }), { headers: { "Content-Type": "application/json" } }); }
