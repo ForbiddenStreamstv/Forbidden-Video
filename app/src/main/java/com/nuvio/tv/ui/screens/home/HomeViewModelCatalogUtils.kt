@@ -360,7 +360,8 @@ internal fun HomeViewModel.isCatalogDisabled(
     val site = com.nuvio.tv.data.repository.KidsSiteCatalogs.isSiteCatalog(addonBaseUrl)
     if (profileManager.activeProfile?.kidsAge != null) return !(site && catalogId.startsWith("fvk-"))
     // (Friends' recommendations live on the Friends page, not Home.)
-    if (site) return !catalogId.startsWith("fv-week-")
+    // Grown-ups: the Top 20 rows and the premium streaming services (Netflix, HBO Max, …) are Home rows.
+    if (site) return !(catalogId.startsWith("fv-week-") || FORBIDDEN_SERVICE_ROW.matches(catalogId))
     // Debrid-account rows (Premiumize, TorBox — e.g. Torrentio's "your downloads" catalogs) never show on Home.
     if (listOf(addonId, catalogId, catalogName).any { f -> listOf("premiumize", "torbox").any { f.contains(it, ignoreCase = true) } }) {
         return true
@@ -474,3 +475,7 @@ internal fun effectiveHeroKeys(addons: List<Addon>, selected: List<String>, kids
         }
     return site.ifEmpty { selected }
 }
+
+/** Forbidden Video: the website's premium streaming-service catalogs, shown as Home rows for grown-ups. */
+private val FORBIDDEN_SERVICE_ROW =
+    Regex("^fv-(netflix|netflixkids|disney|prime|max|hulu|paramount|appletv|peacock)-(movie|series)$")

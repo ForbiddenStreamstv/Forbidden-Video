@@ -222,22 +222,58 @@ export async function handleCatalogs(request, env, ctx, url) {
   const job = { env, ctx, kind, type, age, budget: 44, failures: 0 };
   const listKey = `${catalogId}/${genreId || "all"}/${age == null ? "any" : "age" + age}`;
   const want = source.__trending ? PAGE : skip + PAGE;
+  const maxPages = source.__trending ? 3 : MAX_TMDB_PAGES;
+  // How many titles each TMDB page kept (pages 1..n, in order), so a deep `skip` jumps straight to
+  // the right page instead of walking from page 1 (which ran out of lookups past ~page 40).
+  const index = await readPageIndex(listKey);
+  job.budget--;
+  let page = 1, before = 0;
+  while (page <= index.counts.length && before + index.counts[page - 1] <= skip) {
+    before += index.counts[page - 1];
+    page++;
+  }
   const collected = [];
-  let complete = true;
-  for (let page = 1; page <= (source.__trending ? 3 : MAX_TMDB_PAGES) && collected.length < want; page++) {
+  let complete = true, changed = false, contiguous = true;
+  for (; page <= maxPages && before + collected.length < want; page++) {
+    if (index.total && page > index.total) break;
     const kept = await keptPage(job, listKey, params, page);
     if (kept === null) { complete = false; break; } // ran out of lookups for this request
+    if (kept.incomplete) contiguous = false;
+    if (contiguous && index.counts.length === page - 1) { index.counts.push(kept.metas.length); changed = true; }
+    if (kept.totalPages) index.total = kept.totalPages;
     collected.push(...kept.metas);
     if (page >= kept.totalPages) break;
   }
-  const metas = collected.slice(skip, want);
+  if (changed) writePageIndex(ctx, listKey, index);
+  const metas = collected.slice(Math.max(0, skip - before), Math.max(0, want - before));
   // Only cache a full answer for long; a partial one (lookups failed or ran out) is retried soon.
   // An empty answer says why (clients ignore the extra field).
   const why = metas.length ? {} : { reason: job.reason || (complete ? "no titles" : "incomplete"), failures: job.failures };
-  return out({ metas, ...why }, metas.length && complete && !job.failures ? 43200 : 120);
+  return out({ metas, ...why }, metas.length && complete && !job.failures ? 21600 : 120);
 }
 
-const MAX_TMDB_PAGES = 60;
+function pageIndexKey(listKey) {
+  return new Request(`https://catalog-cache-v8.forbidden.invalid/${listKey}/index`);
+}
+
+async function readPageIndex(listKey) {
+  try {
+    const hit = await caches.default.match(pageIndexKey(listKey));
+    if (hit) {
+      const v = await hit.json();
+      if (Array.isArray(v.counts)) return { counts: v.counts, total: v.total || 0 };
+    }
+  } catch {}
+  return { counts: [], total: 0 };
+}
+
+function writePageIndex(ctx, listKey, index) {
+  ctx.waitUntil(caches.default.put(pageIndexKey(listKey), new Response(JSON.stringify(index), {
+    headers: { "Cache-Control": "public, max-age=21600" },
+  })));
+}
+
+const MAX_TMDB_PAGES = 500; // TMDB's limit: the whole catalog, 20 titles a page
 
 /** One TMDB result page with the titles to keep, or null when this request can't finish it. */
 async function keptPage(job, listKey, params, page) {
@@ -292,10 +328,10 @@ async function keptPage(job, listKey, params, page) {
   const kept = { metas, totalPages };
   if (!pageIncomplete && job.budget-- > 0) {
     job.ctx.waitUntil(cache.put(key, new Response(JSON.stringify(kept), {
-      headers: { "Cache-Control": "public, max-age=43200" },
+      headers: { "Cache-Control": "public, max-age=21600" },
     })));
   }
-  return kept;
+  return pageIncomplete ? { ...kept, incomplete: true } : kept;
 }
 
 const TITLE_KEEP_MS = 30 * 24 * 3600 * 1000;
@@ -780,4 +816,23 @@ async function kidsStatus(env) {
   } catch (e) {
     return out({ lists: total, built: 0, error: String(e).slice(0, 200) }, 0);
   }
+}
+
+// ---------- background building of the streaming-service lists ----------
+// Every streaming list (all genres) is built out page by page in the background, so the whole
+// catalog is there when someone scrolls deep, and it's rebuilt as the 6-hour page cache expires.
+const WARM_LISTS = [...SERVICES.map((s) => s.id), "netflixkids"]
+  .flatMap((id) => [`fv-${id}-movie`, `fv-${id}-series`]);
+
+export async function warmServiceLists(env, ctx, shard, shards) {
+  if (!env.TMDB_API_KEY) return "no key";
+  const minute = Math.floor(Date.now() / 60000);
+  const list = WARM_LISTS[(Math.floor(minute / 2) * shards + shard) % WARM_LISTS.length];
+  const type = list.endsWith("-movie") ? "movie" : "series";
+  const index = await readPageIndex(`${list}/all/any`);
+  if (index.total && index.counts.length >= Math.min(index.total, MAX_TMDB_PAGES)) return `${list} complete`;
+  const skip = index.counts.reduce((a, b) => a + b, 0);
+  const url = new URL(`https://forbiddentv.com/catalogs/catalog/${type}/${list}/skip=${skip}.json`);
+  await handleCatalogs(new Request(url), env, ctx, url);
+  return `${list} from ${skip}`;
 }
