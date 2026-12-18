@@ -89,10 +89,44 @@ class AvatarRepository @Inject constructor(
     private var lastMemberRefreshAtMs = 0L
 
     /**
-     * Forbidden Video: 30 cartoon people (Avataaars style), served by forbiddentv.com/avatars.
-     * Same ids and pictures in the phone app.
+     * Forbidden Video: 30 3D characters (Microsoft Fluent Emoji, MIT), served by
+     * forbiddentv.com/avatars/3d. Same ids and pictures in the phone app.
      */
     private val bundledAvatars = listOf(
+        AvatarCatalogItem(id = "fv-3d-superman", displayName = "Hero", imageUrl = "https://forbiddentv.com/avatars/3d/superman.png", category = "3d", sortOrder = 0, bgColor = "#2E7D32"),
+        AvatarCatalogItem(id = "fv-3d-wonder", displayName = "Wonder", imageUrl = "https://forbiddentv.com/avatars/3d/wonder.png", category = "3d", sortOrder = 1, bgColor = "#5E35B1"),
+        AvatarCatalogItem(id = "fv-3d-rocket", displayName = "Rocket", imageUrl = "https://forbiddentv.com/avatars/3d/rocket.png", category = "3d", sortOrder = 2, bgColor = "#1565C0"),
+        AvatarCatalogItem(id = "fv-3d-nova", displayName = "Nova", imageUrl = "https://forbiddentv.com/avatars/3d/nova.png", category = "3d", sortOrder = 3, bgColor = "#AD1457"),
+        AvatarCatalogItem(id = "fv-3d-merlin", displayName = "Merlin", imageUrl = "https://forbiddentv.com/avatars/3d/merlin.png", category = "3d", sortOrder = 4, bgColor = "#EF6C00"),
+        AvatarCatalogItem(id = "fv-3d-raven", displayName = "Raven", imageUrl = "https://forbiddentv.com/avatars/3d/raven.png", category = "3d", sortOrder = 5, bgColor = "#00838F"),
+        AvatarCatalogItem(id = "fv-3d-shadow", displayName = "Shadow", imageUrl = "https://forbiddentv.com/avatars/3d/shadow.png", category = "3d", sortOrder = 6, bgColor = "#6D4C41"),
+        AvatarCatalogItem(id = "fv-3d-chef", displayName = "Chef", imageUrl = "https://forbiddentv.com/avatars/3d/chef.png", category = "3d", sortOrder = 7, bgColor = "#C62828"),
+        AvatarCatalogItem(id = "fv-3d-cookie", displayName = "Cookie", imageUrl = "https://forbiddentv.com/avatars/3d/cookie.png", category = "3d", sortOrder = 8, bgColor = "#283593"),
+        AvatarCatalogItem(id = "fv-3d-sherlock", displayName = "Sherlock", imageUrl = "https://forbiddentv.com/avatars/3d/sherlock.png", category = "3d", sortOrder = 9, bgColor = "#558B2F"),
+        AvatarCatalogItem(id = "fv-3d-sleuth", displayName = "Sleuth", imageUrl = "https://forbiddentv.com/avatars/3d/sleuth.png", category = "3d", sortOrder = 10, bgColor = "#2E7D32"),
+        AvatarCatalogItem(id = "fv-3d-blaze", displayName = "Blaze", imageUrl = "https://forbiddentv.com/avatars/3d/blaze.png", category = "3d", sortOrder = 11, bgColor = "#5E35B1"),
+        AvatarCatalogItem(id = "fv-3d-skye", displayName = "Skye", imageUrl = "https://forbiddentv.com/avatars/3d/skye.png", category = "3d", sortOrder = 12, bgColor = "#1565C0"),
+        AvatarCatalogItem(id = "fv-3d-maverick", displayName = "Maverick", imageUrl = "https://forbiddentv.com/avatars/3d/maverick.png", category = "3d", sortOrder = 13, bgColor = "#AD1457"),
+        AvatarCatalogItem(id = "fv-3d-curie", displayName = "Curie", imageUrl = "https://forbiddentv.com/avatars/3d/curie.png", category = "3d", sortOrder = 14, bgColor = "#EF6C00"),
+        AvatarCatalogItem(id = "fv-3d-byte", displayName = "Byte", imageUrl = "https://forbiddentv.com/avatars/3d/byte.png", category = "3d", sortOrder = 15, bgColor = "#00838F"),
+        AvatarCatalogItem(id = "fv-3d-pixel", displayName = "Pixel", imageUrl = "https://forbiddentv.com/avatars/3d/pixel.png", category = "3d", sortOrder = 16, bgColor = "#6D4C41"),
+        AvatarCatalogItem(id = "fv-3d-crooner", displayName = "Crooner", imageUrl = "https://forbiddentv.com/avatars/3d/crooner.png", category = "3d", sortOrder = 17, bgColor = "#C62828"),
+        AvatarCatalogItem(id = "fv-3d-diva", displayName = "Diva", imageUrl = "https://forbiddentv.com/avatars/3d/diva.png", category = "3d", sortOrder = 18, bgColor = "#283593"),
+        AvatarCatalogItem(id = "fv-3d-dracula", displayName = "Count", imageUrl = "https://forbiddentv.com/avatars/3d/dracula.png", category = "3d", sortOrder = 19, bgColor = "#558B2F"),
+        AvatarCatalogItem(id = "fv-3d-vamp", displayName = "Vamp", imageUrl = "https://forbiddentv.com/avatars/3d/vamp.png", category = "3d", sortOrder = 20, bgColor = "#2E7D32"),
+        AvatarCatalogItem(id = "fv-3d-zed", displayName = "Zed", imageUrl = "https://forbiddentv.com/avatars/3d/zed.png", category = "3d", sortOrder = 21, bgColor = "#5E35B1"),
+        AvatarCatalogItem(id = "fv-3d-zara", displayName = "Zara", imageUrl = "https://forbiddentv.com/avatars/3d/zara.png", category = "3d", sortOrder = 22, bgColor = "#1565C0"),
+        AvatarCatalogItem(id = "fv-3d-prince", displayName = "Prince", imageUrl = "https://forbiddentv.com/avatars/3d/prince.png", category = "3d", sortOrder = 23, bgColor = "#AD1457"),
+        AvatarCatalogItem(id = "fv-3d-princess", displayName = "Princess", imageUrl = "https://forbiddentv.com/avatars/3d/princess.png", category = "3d", sortOrder = 24, bgColor = "#EF6C00"),
+        AvatarCatalogItem(id = "fv-3d-ivy", displayName = "Ivy", imageUrl = "https://forbiddentv.com/avatars/3d/ivy.png", category = "3d", sortOrder = 25, bgColor = "#00838F"),
+        AvatarCatalogItem(id = "fv-3d-legolas", displayName = "Leaf", imageUrl = "https://forbiddentv.com/avatars/3d/legolas.png", category = "3d", sortOrder = 26, bgColor = "#6D4C41"),
+        AvatarCatalogItem(id = "fv-3d-flame", displayName = "Flame", imageUrl = "https://forbiddentv.com/avatars/3d/flame.png", category = "3d", sortOrder = 27, bgColor = "#C62828"),
+        AvatarCatalogItem(id = "fv-3d-villain", displayName = "Villain", imageUrl = "https://forbiddentv.com/avatars/3d/villain.png", category = "3d", sortOrder = 28, bgColor = "#283593"),
+        AvatarCatalogItem(id = "fv-3d-santa", displayName = "Santa", imageUrl = "https://forbiddentv.com/avatars/3d/santa.png", category = "3d", sortOrder = 29, bgColor = "#558B2F")
+    )
+
+    /** The cartoon-people set (Dec 17): no longer offered, still shown for profiles that use one. */
+    private val cartoonAvatars = listOf(
         AvatarCatalogItem(id = "fv-p-ace", displayName = "Ace", imageUrl = "https://forbiddentv.com/avatars/ace.png", category = "people", sortOrder = 0, bgColor = "#B6E3F4"),
         AvatarCatalogItem(id = "fv-p-buddy", displayName = "Buddy", imageUrl = "https://forbiddentv.com/avatars/buddy.png", category = "people", sortOrder = 1, bgColor = "#C0AEDE"),
         AvatarCatalogItem(id = "fv-p-champ", displayName = "Champ", imageUrl = "https://forbiddentv.com/avatars/champ.png", category = "people", sortOrder = 2, bgColor = "#D1D4F9"),
@@ -249,6 +283,7 @@ class AvatarRepository @Inject constructor(
     fun getAvatarImageUrl(avatarId: String, catalog: List<AvatarCatalogItem>): String? {
         return catalog.find { it.id == avatarId }?.imageUrl
             ?: bundledAvatars.find { it.id == avatarId }?.imageUrl
+            ?: cartoonAvatars.find { it.id == avatarId }?.imageUrl
             ?: legacyAvatars.find { it.id == avatarId }?.imageUrl
             ?: latestCachedMemberAvatar(avatarId)?.toFileUriString()
             ?: memberMetadata.firstOrNull { it.id == avatarId }?.let { toMemberCatalogFallbackItem(it).imageUrl }
