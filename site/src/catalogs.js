@@ -221,7 +221,9 @@ export async function handleCatalogs(request, env, ctx, url) {
   // right however many titles each TMDB page keeps. Each kept page is cached for 12 hours.
   const job = { env, ctx, kind, type, age, budget: 44, failures: 0 };
   const listKey = `${catalogId}/${genreId || "all"}/${age == null ? "any" : "age" + age}`;
-  const want = source.__trending ? PAGE : skip + PAGE;
+  // Streaming services (Netflix, HBO Max, …): 300 titles per request, so a row loads 300 at once.
+  const size = /^fv-(netflix|netflixkids|disney|prime|max|hulu|paramount|appletv|peacock)-(movie|series)$/.test(catalogId) ? 300 : PAGE;
+  const want = source.__trending ? PAGE : skip + size;
   const maxPages = source.__trending ? 3 : MAX_TMDB_PAGES;
   // How many titles each TMDB page kept (pages 1..n, in order), so a deep `skip` jumps straight to
   // the right page instead of walking from page 1 (which ran out of lookups past ~page 40).
