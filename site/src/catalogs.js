@@ -23,6 +23,11 @@ const KIDS = [
   { id: "disneyjunior", name: "Disney Junior", series: { with_networks: "281" } },
   { id: "disneyxd", name: "Disney XD", series: { with_networks: "44" } },
   { id: "cartoonnetwork", name: "Cartoon Network", series: { with_networks: "56" } },
+  // Netflix Kids: family movies (rated G/PG) and kids shows streaming on Netflix in the US.
+  { id: "netflixkids", name: "Netflix Kids",
+    movie: { with_watch_providers: "8", watch_region: "US", with_watch_monetization_types: "flatrate", with_genres: "10751",
+      certification_country: "US", "certification.lte": "PG" },
+    series: { with_watch_providers: "8", watch_region: "US", with_watch_monetization_types: "flatrate", with_genres: "10762" } },
 ];
 
 // Genre names shown in the app's genre drop-down -> TMDB genre ids for each type.

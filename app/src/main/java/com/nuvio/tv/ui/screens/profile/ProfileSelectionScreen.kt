@@ -1922,8 +1922,12 @@ internal fun EditProfileOverlay(
     val selectedAvatar = remember(avatarCatalog, selectedAvatarId) {
         avatarCatalog.find { it.id == selectedAvatarId }
     }
+    // Forbidden Video: a picture from a link (any https image URL) instead of a built-in avatar.
+    var customAvatarUrl by remember(profile.id) { mutableStateOf(profile.avatarUrl?.takeIf { it.isNotBlank() }) }
+    var showAvatarUrlDialog by remember { mutableStateOf(false) }
     val hasChangedAvatarSelection = selectedAvatarId != profile.avatarId
     val previewAvatarImageUrl = when {
+        customAvatarUrl != null -> customAvatarUrl
         selectedAvatar != null -> selectedAvatar.imageUrl
         !hasChangedAvatarSelection -> profile.avatarUrl?.takeIf { it.isNotBlank() }
             ?: avatarUrlResolver(profile.avatarId)
@@ -2093,8 +2097,8 @@ internal fun EditProfileOverlay(
                                     profile.copy(
                                         name = profileName.trim(),
                                         avatarColorHex = selectedColorHex,
-                                        avatarId = selectedAvatarId,
-                                        avatarUrl = if (hasChangedAvatarSelection) null else profile.avatarUrl,
+                                        avatarId = if (customAvatarUrl != null) null else selectedAvatarId,
+                                        avatarUrl = customAvatarUrl,
                                         profileBackgroundId = selectedBackgroundId,
                                         profileBackgroundUrl = selectedBackgroundUrl,
                                         kidsAge = if (profile.isPrimary) null else kidsAge
@@ -2148,20 +2152,35 @@ internal fun EditProfileOverlay(
                                 textAlign = TextAlign.Center
                             )
 
-                            Text(
-                                text = stringResource(R.string.profile_custom_avatar_web_panel_note),
-                                modifier = Modifier.fillMaxWidth(),
-                                color = NuvioTheme.colors.TextTertiary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                textAlign = TextAlign.Center
-                            )
+                            // Forbidden Video: use any picture from a link.
+                            androidx.tv.material3.Button(
+                                onClick = { showAvatarUrlDialog = true },
+                                modifier = Modifier.align(Alignment.CenterHorizontally),
+                                colors = androidx.tv.material3.ButtonDefaults.colors(
+                                    containerColor = NuvioTheme.colors.BackgroundCard,
+                                    contentColor = NuvioTheme.colors.TextPrimary
+                                )
+                            ) {
+                                Text(if (customAvatarUrl != null) "Picture from a link ✓ (change)" else "Use a picture from a link", fontSize = 13.sp)
+                            }
+                            if (showAvatarUrlDialog) {
+                                AvatarUrlDialog(
+                                    current = customAvatarUrl.orEmpty(),
+                                    onDismiss = { showAvatarUrlDialog = false },
+                                    onSave = { url ->
+                                        customAvatarUrl = url
+                                        if (url != null) selectedAvatarId = null
+                                        showAvatarUrlDialog = false
+                                    }
+                                )
+                            }
 
                             if (avatarCatalog.isNotEmpty()) {
                                 AvatarPickerGrid(
                                     avatars = avatarCatalog,
                                     selectedAvatarId = selectedAvatarId,
                                     onAvatarSelected = { avatar ->
+                                        customAvatarUrl = null
                                         if (selectedAvatarId == avatar.id) {
                                             selectedAvatarId = null
                                             selectedColorHex = profile.avatarColorHex
@@ -2888,5 +2907,47 @@ private fun KidsAgeButton(
             },
             onDismiss = { showDialog = false }
         )
+    }
+}
+
+/** Forbidden Video: paste/type a picture link for a profile's avatar. Empty removes it. */
+@Composable
+private fun AvatarUrlDialog(current: String, onDismiss: () -> Unit, onSave: (String?) -> Unit) {
+    var url by remember { mutableStateOf(current) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { kotlinx.coroutines.delay(150); focus.requestFocus() } }
+    fun save() {
+        val clean = url.trim()
+        when {
+            clean.isEmpty() -> onSave(null)
+            !clean.startsWith("https://") && !clean.startsWith("http://") -> error = "The link must start with https://"
+            else -> onSave(clean)
+        }
+    }
+    com.nuvio.tv.ui.components.NuvioDialog(
+        onDismiss = onDismiss,
+        title = "Picture from a link",
+        subtitle = "Type the web address of a picture (PNG, JPG or GIF), e.g. https://i.imgur.com/abc.png. Leave it empty to go back to a built-in avatar.",
+        width = 620.dp
+    ) {
+        com.nuvio.tv.ui.screens.account.InputField(
+            value = url,
+            onValueChange = { url = it.take(1000); error = null },
+            placeholder = "https://",
+            onImeAction = { save() },
+            modifier = Modifier.fillMaxWidth().focusRequester(focus)
+        )
+        error?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp) }
+        androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            androidx.tv.material3.Button(onClick = { save() }) { Text("Save") }
+            androidx.tv.material3.Button(
+                onClick = onDismiss,
+                colors = androidx.tv.material3.ButtonDefaults.colors(
+                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    contentColor = NuvioTheme.colors.TextPrimary
+                )
+            ) { Text("Cancel") }
+        }
     }
 }

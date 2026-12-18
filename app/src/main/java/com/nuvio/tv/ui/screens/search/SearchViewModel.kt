@@ -942,11 +942,16 @@ class SearchViewModel @Inject constructor(
             return
         }
 
-        // Forbidden Video: the website's streaming catalogs only feed the Home previews.
+        // Forbidden Video: from the website's catalogs, grown-up profiles get the premium streaming
+        // services (Netflix, Netflix Kids, HBO Max, Paramount+, Apple TV+, …) in Movies / TV Shows;
+        // kids profiles keep their own lists.
+        val kidsDiscover = kidsFilter.activeKidsProfile != null
         val discoverCatalogs = addons.filterNot {
-            com.nuvio.tv.data.repository.KidsSiteCatalogs.isSiteCatalog(it.baseUrl)
+            kidsDiscover && com.nuvio.tv.data.repository.KidsSiteCatalogs.isSiteCatalog(it.baseUrl)
         }.flatMap { addon ->
+            val site = com.nuvio.tv.data.repository.KidsSiteCatalogs.isSiteCatalog(addon.baseUrl)
             addon.catalogs
+                .filter { catalog -> !site || FORBIDDEN_PREMIUM_SERVICE_CATALOG.matches(catalog.id) }
                 .filter { catalog ->
                     !(catalog.supportsExtra("search") &&
                         catalog.extra.any { it.name.equals("search", ignoreCase = true) && it.isRequired })
@@ -1274,3 +1279,7 @@ internal fun resolveDiscoverCatalog(
     catalogs.firstOrNull { it.key == preferredKey }
         ?: catalogs.firstOrNull { it.key == currentKey }
         ?: catalogs.firstOrNull()
+
+/** Forbidden Video: the website's premium streaming-service catalogs shown in Movies / TV Shows. */
+private val FORBIDDEN_PREMIUM_SERVICE_CATALOG =
+    Regex("^fv-(netflix|netflixkids|disney|prime|max|hulu|paramount|appletv|peacock)-(movie|series)$")
