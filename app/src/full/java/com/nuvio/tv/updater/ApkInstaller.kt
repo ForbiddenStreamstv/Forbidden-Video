@@ -51,6 +51,10 @@ object ApkInstaller {
         val packageInstaller = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
+            // Forbidden Video: name and icon for the system's install screens, so boxes never show a
+            // stale name/icon there.
+            setAppLabel(context.getString(com.nuvio.tv.R.string.app_name))
+            forbiddenAppIcon(context)?.let { setAppIcon(it) }
             // Sessions default to internal-only, which the system rejects for an app the user moved to adopted
             // storage. Auto keeps the update on the volume the app is already on.
             setInstallLocation(PackageInfo.INSTALL_LOCATION_AUTO)
@@ -103,6 +107,16 @@ object ApkInstaller {
 
         context.startActivity(intent)
     }
+
+    private fun forbiddenAppIcon(context: Context): android.graphics.Bitmap? = runCatching {
+        val drawable = androidx.core.content.ContextCompat.getDrawable(context, com.nuvio.tv.R.mipmap.ic_launcher) ?: return null
+        val size = 192
+        val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(canvas)
+        bitmap
+    }.getOrNull()
 
     private fun PackageInstaller.Session.writeFile(name: String, file: File) {
         file.inputStream().use { input ->
