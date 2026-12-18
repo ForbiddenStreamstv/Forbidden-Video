@@ -169,6 +169,10 @@ object NetworkModule {
                     request.url.encodedPath.contains("/fv-friends-")
                 ) {
                     siteVerified.newCall(request.newBuilder().cacheControl(okhttp3.CacheControl.FORCE_NETWORK).build()).execute()
+                } else if (siteHost != null && request.url.host.equals(siteHost, ignoreCase = true)) {
+                    // Our website's catalogs: always fresh from the website (it keeps its own cache),
+                    // never an old copy kept on this TV.
+                    chain.proceed(request.newBuilder().cacheControl(okhttp3.CacheControl.FORCE_NETWORK).build())
                 } else {
                     chain.proceed(request)
                 }

@@ -227,7 +227,7 @@ export async function handleCatalogs(request, env, ctx, url) {
   const maxPages = source.__trending ? 3 : MAX_TMDB_PAGES;
   // How many titles each TMDB page kept (pages 1..n, in order), so a deep `skip` jumps straight to
   // the right page instead of walking from page 1 (which ran out of lookups past ~page 40).
-  const index = await readPageIndex(listKey);
+  const index = await readPageIndex(env, listKey);
   job.budget--;
   let page = 1, before = 0;
   while (page <= index.counts.length && before + index.counts[page - 1] <= skip) {
@@ -246,33 +246,37 @@ export async function handleCatalogs(request, env, ctx, url) {
     collected.push(...kept.metas);
     if (page >= kept.totalPages) break;
   }
-  if (changed) writePageIndex(ctx, listKey, index);
+  if (changed) writePageIndex(env, ctx, listKey, index);
   const metas = collected.slice(Math.max(0, skip - before), Math.max(0, want - before));
   // Only cache a full answer for long; a partial one (lookups failed or ran out) is retried soon.
   // An empty answer says why (clients ignore the extra field).
   const why = metas.length ? {} : { reason: job.reason || (complete ? "no titles" : "incomplete"), failures: job.failures };
-  return out({ metas, ...why }, metas.length && complete && !job.failures ? 21600 : 120);
+  return out({ metas, ...why }, metas.length && complete && !job.failures ? 900 : 120);
 }
 
 function pageIndexKey(listKey) {
-  return new Request(`https://catalog-cache-v8.forbidden.invalid/${listKey}/index`);
+  return listKey;
 }
 
-async function readPageIndex(listKey) {
+const PAGE_INDEX_MS = 6 * 3600 * 1000;
+
+// Kept in D1 (the Cache API keeps nothing written by scheduled runs), refreshed every 6 hours.
+async function readPageIndex(env, listKey) {
   try {
-    const hit = await caches.default.match(pageIndexKey(listKey));
-    if (hit) {
-      const v = await hit.json();
-      if (Array.isArray(v.counts)) return { counts: v.counts, total: v.total || 0 };
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS catalog_index (list_key TEXT PRIMARY KEY, counts TEXT, total INTEGER, updated_at INTEGER)").run();
+    const row = await env.DB.prepare("SELECT counts, total, updated_at FROM catalog_index WHERE list_key = ?").bind(listKey).first();
+    if (row && Date.now() - row.updated_at < PAGE_INDEX_MS) {
+      const counts = JSON.parse(row.counts || "[]");
+      if (Array.isArray(counts)) return { counts, total: row.total || 0, at: row.updated_at };
     }
   } catch {}
-  return { counts: [], total: 0 };
+  return { counts: [], total: 0, at: 0 };
 }
 
-function writePageIndex(ctx, listKey, index) {
-  ctx.waitUntil(caches.default.put(pageIndexKey(listKey), new Response(JSON.stringify(index), {
-    headers: { "Cache-Control": "public, max-age=21600" },
-  })));
+function writePageIndex(env, ctx, listKey, index) {
+  const at = index.at || Date.now();
+  ctx.waitUntil(env.DB.prepare("INSERT OR REPLACE INTO catalog_index (list_key, counts, total, updated_at) VALUES (?, ?, ?, ?)")
+    .bind(listKey, JSON.stringify(index.counts), index.total || 0, at).run().catch(() => {}));
 }
 
 const MAX_TMDB_PAGES = 500; // TMDB's limit: the whole catalog, 20 titles a page
@@ -831,7 +835,7 @@ export async function warmServiceLists(env, ctx, shard, shards) {
   const minute = Math.floor(Date.now() / 60000);
   const list = WARM_LISTS[(Math.floor(minute / 2) * shards + shard) % WARM_LISTS.length];
   const type = list.endsWith("-movie") ? "movie" : "series";
-  const index = await readPageIndex(`${list}/all/any`);
+  const index = await readPageIndex(env, `${list}/all/any`);
   if (index.total && index.counts.length >= Math.min(index.total, MAX_TMDB_PAGES)) return `${list} complete`;
   const skip = index.counts.reduce((a, b) => a + b, 0);
   const url = new URL(`https://forbiddentv.com/catalogs/catalog/${type}/${list}/skip=${skip}.json`);

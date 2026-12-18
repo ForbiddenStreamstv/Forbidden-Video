@@ -309,9 +309,10 @@ internal fun HomeViewModel.rebuildCatalogOrder(addons: List<Addon>) {
     // Forbidden Video: the website's "Top 20 this week" rows always come first on Home,
     // movies then shows, whatever order the other rows are in.
     synchronized(catalogStateLock) {
+        // Then the streaming services in a fixed order (movies, then shows), the same on every account.
         val week = catalogOrder
-            .filter { it.contains("fv-week-") || it.contains("fv-friends-") }
-            .sortedBy { if (it.contains("fv-friends-")) 0 else if (it.contains("fv-week-movie")) 1 else 2 }
+            .filter { it.contains("fv-week-") || it.contains("fv-friends-") || FORBIDDEN_SERVICE_ORDER.any { s -> it.contains("_fv-${s}-") } }
+            .sortedBy { forbiddenFixedRowRank(it) }
         if (week.isNotEmpty()) {
             catalogOrder.removeAll(week.toSet())
             catalogOrder.addAll(0, week)
@@ -479,3 +480,16 @@ internal fun effectiveHeroKeys(addons: List<Addon>, selected: List<String>, kids
 /** Forbidden Video: the website's premium streaming-service catalogs, shown as Home rows for grown-ups. */
 private val FORBIDDEN_SERVICE_ROW =
     Regex("^fv-(netflix|netflixkids|disney|prime|max|hulu|paramount|appletv|peacock)-(movie|series)$")
+
+private val FORBIDDEN_SERVICE_ORDER =
+    listOf("netflix", "netflixkids", "max", "disney", "prime", "hulu", "paramount", "appletv", "peacock")
+
+/** Fixed Home order on every account: Top 20 movies, Top 20 shows, then each service (movies, shows). */
+private fun forbiddenFixedRowRank(key: String): Int {
+    if (key.contains("fv-friends-")) return 0
+    if (key.contains("fv-week-movie")) return 1
+    if (key.contains("fv-week-series")) return 2
+    val i = FORBIDDEN_SERVICE_ORDER.indexOfFirst { key.contains("_fv-${it}-") }
+    if (i < 0) return 1000
+    return 10 + i * 2 + if (key.endsWith("-series") || key.contains("-series_")) 1 else 0
+}
