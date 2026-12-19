@@ -1,18 +1,24 @@
-// Forbidden Posters addon (/posters/…): title details ("meta") for every account, in place of the
+// Forbidden Posters addon (/posters/…): title details ("meta") and search for every account, in place of the
 // BetterPosters catalog addon that used to supply them. Details come from Cinemeta (Stremio's own
 // metadata service: description, cast, seasons and episodes); when Cinemeta doesn't know a title,
 // they are built from TMDB. Posters on screen still come from /fvposter through the apps' poster
-// setting. Each answer is kept in Cloudflare's cache for 6 hours.
+// setting. Search (movies and shows) comes from TMDB's whole database. Each answer is kept in
+// Cloudflare's cache for 6 hours.
 
 const HOURS6 = 21600;
 const IMG = "https://image.tmdb.org/t/p/";
 
 export function postersManifest() {
   return {
-    id: "com.forbiddenvideo.posters", version: "1.1.0", name: "Forbidden Posters", logo: "https://forbiddentv.com/icon.png",
+    id: "com.forbiddenvideo.posters", version: "1.2.0", name: "Forbidden Posters", logo: "https://forbiddentv.com/icon.png",
     description: "Forbidden Video's own posters and title details on every screen: age rating, 4K, Dolby Vision / Atmos and score badges, in the look set at forbiddentv.com/owner/posters.",
-    resources: [{ name: "meta", types: ["movie", "series"], idPrefixes: ["tt", "tmdb:"] }],
-    types: ["movie", "series"], catalogs: [], idPrefixes: ["tt", "tmdb:"],
+    resources: ["catalog", { name: "meta", types: ["movie", "series"], idPrefixes: ["tt", "tmdb:"] }],
+    types: ["movie", "series"], idPrefixes: ["tt", "tmdb:"],
+    // Search only (a search is required, so these never show as Home or browse rows).
+    catalogs: [
+      { type: "movie", id: "fvsearch-movie", name: "Movies", extra: [{ name: "search", isRequired: true }], extraSupported: ["search"], extraRequired: ["search"] },
+      { type: "series", id: "fvsearch-series", name: "Shows", extra: [{ name: "search", isRequired: true }], extraSupported: ["search"], extraRequired: ["search"] },
+    ],
     behaviorHints: { configurable: false, configurationRequired: false },
   };
 }
@@ -25,6 +31,8 @@ function out(data, maxAge) {
 
 export async function handlePostersAddon(request, env, ctx, url) {
   if (url.pathname === "/posters/manifest.json") return out(postersManifest(), 3600);
+  const c = /^\/posters\/catalog\/(movie|series)\/fvsearch-(?:movie|series)(?:\/([^/]+))?\.json$/.exec(url.pathname);
+  if (c) return searchCatalog(env, ctx, c[1], c[2]);
   const m = /^\/posters\/meta\/(movie|series)\/([^/]+?)\.json$/.exec(url.pathname);
   if (!m) return out({ error: "Not found" }, 0);
   const type = m[1];
@@ -117,4 +125,40 @@ async function tmdbMeta(env, type, id) {
     meta.videos = videos;
   }
   return meta;
+}
+
+/** Search: TMDB's matches (best first), with IMDb ids so streams and details work. Up to 40. */
+async function searchCatalog(env, ctx, type, extraStr) {
+  const extra = new URLSearchParams(extraStr ? decodeURIComponent(extraStr) : "");
+  const q = (extra.get("search") || "").trim().slice(0, 100);
+  const skip = parseInt(extra.get("skip") || "0", 10) || 0;
+  if (!q || skip > 0) return out({ metas: [] }, 300);
+  const cache = caches.default;
+  const key = new Request(`https://forbiddentv.com/posters-search-cache/v1/${type}/${encodeURIComponent(q.toLowerCase())}`);
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  const kind = type === "movie" ? "movie" : "tv";
+  let results = [];
+  try {
+    const pages = await Promise.all([1, 2].map((page) => tmdb(env, `/search/${kind}`, { query: q, include_adult: "false", page: String(page) }).catch(() => null)));
+    results = pages.flatMap((p) => (p && p.results) || []);
+  } catch {}
+  // Keep TMDB's order, but lift exact title matches and drop titles nobody has rated or pictured.
+  const lower = q.toLowerCase();
+  results = results.filter((t) => t.poster_path || t.vote_count > 0);
+  results.sort((a, b) => ((b.title || b.name || "").toLowerCase() === lower) - ((a.title || a.name || "").toLowerCase() === lower));
+  results = results.slice(0, 40);
+  const ids = await Promise.all(results.map((t) => tmdb(env, `/${kind}/${t.id}/external_ids`).then((j) => j.imdb_id || null).catch(() => null)));
+  const metas = results.map((t, i) => ids[i] ? {
+    id: ids[i], type, name: t.title || t.name,
+    poster: t.poster_path ? IMG + "w500" + t.poster_path : undefined,
+    background: t.backdrop_path ? IMG + "w1280" + t.backdrop_path : undefined,
+    description: t.overview || undefined,
+    releaseInfo: (t.release_date || t.first_air_date || "").slice(0, 4) || undefined,
+  } : null).filter(Boolean);
+  const res = out({ metas }, 3600);
+  if (metas.length) ctx.waitUntil(cache.put(key, new Response(JSON.stringify({ metas }), {
+    headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": `public, max-age=${HOURS6}` },
+  })));
+  return res;
 }
