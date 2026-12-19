@@ -55,18 +55,6 @@ async function loadSettings(env) {
 
 export async function handleOwnPoster(request, env, ctx, url) {
   if (url.pathname === "/fvposter-samples") return samplesPage();
-  if (url.pathname === "/posters/manifest.json") {
-    // "Forbidden Posters" in every account's addon list (in place of BetterPosters). The posters
-    // themselves reach the apps through their poster setting (/fvposter); this addon serves nothing
-    // else (its meta id prefix never matches a real title), so it can't change rows or details.
-    return new Response(JSON.stringify({
-      id: "com.forbiddenvideo.posters", version: "1.0.1", name: "Forbidden Posters", logo: "https://forbiddentv.com/icon.png",
-      description: "Forbidden Video's own posters on every screen: age rating, 4K, Dolby Vision / Atmos and score badges, in the look set at forbiddentv.com/owner/posters.",
-      resources: [{ name: "meta", types: ["movie", "series"], idPrefixes: ["fvposters:"] }],
-      types: ["movie", "series"], catalogs: [], idPrefixes: ["fvposters:"],
-      behaviorHints: { configurable: false, configurationRequired: false },
-    }), { headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=3600" } });
-  }
   if (url.pathname === "/fvposter-version") {
     // The apps ask this when they open; a new value (after a Save) makes them clear saved posters.
     const st = await loadSettings(env);

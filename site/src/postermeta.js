@@ -1,0 +1,120 @@
+// Forbidden Posters addon (/posters/…): title details ("meta") for every account, in place of the
+// BetterPosters catalog addon that used to supply them. Details come from Cinemeta (Stremio's own
+// metadata service: description, cast, seasons and episodes); when Cinemeta doesn't know a title,
+// they are built from TMDB. Posters on screen still come from /fvposter through the apps' poster
+// setting. Each answer is kept in Cloudflare's cache for 6 hours.
+
+const HOURS6 = 21600;
+const IMG = "https://image.tmdb.org/t/p/";
+
+export function postersManifest() {
+  return {
+    id: "com.forbiddenvideo.posters", version: "1.1.0", name: "Forbidden Posters", logo: "https://forbiddentv.com/icon.png",
+    description: "Forbidden Video's own posters and title details on every screen: age rating, 4K, Dolby Vision / Atmos and score badges, in the look set at forbiddentv.com/owner/posters.",
+    resources: [{ name: "meta", types: ["movie", "series"], idPrefixes: ["tt", "tmdb:"] }],
+    types: ["movie", "series"], catalogs: [], idPrefixes: ["tt", "tmdb:"],
+    behaviorHints: { configurable: false, configurationRequired: false },
+  };
+}
+
+function out(data, maxAge) {
+  return new Response(JSON.stringify(data), {
+    headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": maxAge ? `public, max-age=${maxAge}` : "no-store" },
+  });
+}
+
+export async function handlePostersAddon(request, env, ctx, url) {
+  if (url.pathname === "/posters/manifest.json") return out(postersManifest(), 3600);
+  const m = /^\/posters\/meta\/(movie|series)\/([^/]+?)\.json$/.exec(url.pathname);
+  if (!m) return out({ error: "Not found" }, 0);
+  const type = m[1];
+  const id = decodeURIComponent(m[2]);
+  if (!/^(tt\d{3,10}|tmdb:\d{1,10})$/.test(id)) return out({ meta: null }, 300);
+  const cache = caches.default;
+  const key = new Request(`https://forbiddentv.com/posters-meta-cache/v1/${type}/${id}`);
+  const hit = await cache.match(key);
+  if (hit) return hit;
+
+  let meta = null;
+  if (id.startsWith("tt")) meta = await cinemeta(type, id).catch(() => null);
+  if (!meta) meta = await tmdbMeta(env, type, id).catch(() => null);
+  if (!meta) return out({ meta: null }, 300);
+  const res = out({ meta }, 3600);
+  ctx.waitUntil(cache.put(key, new Response(JSON.stringify({ meta }), {
+    headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": `public, max-age=${HOURS6}` },
+  })));
+  return res;
+}
+
+async function cinemeta(type, id) {
+  const r = await fetch(`https://v3-cinemeta.strem.io/meta/${type}/${id}.json`, { signal: AbortSignal.timeout(6000), cf: { cacheTtl: HOURS6, cacheEverything: true } });
+  if (!r.ok) return null;
+  const j = await r.json();
+  const meta = j && j.meta;
+  if (!meta || !meta.id || !meta.name) return null;
+  return meta;
+}
+
+async function tmdb(env, path, params = {}) {
+  const k = String(env.TMDB_API_KEY || "").trim();
+  if (!k) throw new Error("no key");
+  const u = new URL(`https://api.themoviedb.org/3${path}`);
+  for (const [a, b] of Object.entries({ language: "en-US", ...params })) u.searchParams.set(a, b);
+  if (!k.startsWith("eyJ")) u.searchParams.set("api_key", k);
+  const r = await fetch(u.toString(), {
+    headers: k.startsWith("eyJ") ? { Authorization: `Bearer ${k}`, Accept: "application/json" } : { Accept: "application/json" },
+    cf: { cacheTtl: HOURS6, cacheEverything: true },
+  });
+  if (!r.ok) throw new Error(`TMDB ${r.status}`);
+  return r.json();
+}
+
+async function tmdbMeta(env, type, id) {
+  const kind = type === "movie" ? "movie" : "tv";
+  let tmdbId = id.startsWith("tmdb:") ? id.slice(5) : null;
+  if (!tmdbId) {
+    const f = await tmdb(env, `/find/${id}`, { external_source: "imdb_id" });
+    const hit = (kind === "movie" ? f.movie_results : f.tv_results)?.[0];
+    if (!hit) return null;
+    tmdbId = hit.id;
+  }
+  const d = await tmdb(env, `/${kind}/${tmdbId}`, { append_to_response: "credits,external_ids,videos" });
+  const imdb = d.imdb_id || d.external_ids?.imdb_id || null;
+  const metaId = id.startsWith("tt") ? id : (imdb || id);
+  const meta = {
+    id: metaId, imdb_id: imdb || undefined, type,
+    name: d.title || d.name,
+    poster: d.poster_path ? IMG + "w500" + d.poster_path : undefined,
+    background: d.backdrop_path ? IMG + "original" + d.backdrop_path : undefined,
+    description: d.overview || undefined,
+    releaseInfo: (d.release_date || d.first_air_date || "").slice(0, 4) || undefined,
+    released: d.release_date || d.first_air_date ? new Date(d.release_date || d.first_air_date).toISOString() : undefined,
+    runtime: d.runtime ? `${d.runtime} min` : (d.episode_run_time && d.episode_run_time[0] ? `${d.episode_run_time[0]} min` : undefined),
+    genres: (d.genres || []).map((g) => g.name),
+    imdbRating: d.vote_average ? d.vote_average.toFixed(1) : undefined,
+    cast: (d.credits?.cast || []).slice(0, 10).map((c) => c.name),
+    director: (d.credits?.crew || []).filter((c) => c.job === "Director").map((c) => c.name).slice(0, 3),
+    trailers: (d.videos?.results || []).filter((v) => v.site === "YouTube" && v.type === "Trailer").slice(0, 2).map((v) => ({ source: v.key, type: "Trailer" })),
+  };
+  if (type === "series") {
+    const seasons = (d.seasons || []).filter((s) => s.season_number > 0).slice(0, 40);
+    const videos = [];
+    for (let i = 0; i < seasons.length; i += 8) {
+      const batch = await Promise.all(seasons.slice(i, i + 8).map((s) => tmdb(env, `/tv/${tmdbId}/season/${s.season_number}`).catch(() => null)));
+      for (const s of batch) {
+        if (!s) continue;
+        for (const e of s.episodes || []) {
+          videos.push({
+            id: `${metaId}:${e.season_number}:${e.episode_number}`, season: e.season_number, episode: e.episode_number,
+            number: e.episode_number, name: e.name || `Episode ${e.episode_number}`, title: e.name || `Episode ${e.episode_number}`,
+            overview: e.overview || undefined, description: e.overview || undefined,
+            released: e.air_date ? new Date(e.air_date).toISOString() : undefined,
+            thumbnail: e.still_path ? IMG + "w500" + e.still_path : undefined,
+          });
+        }
+      }
+    }
+    meta.videos = videos;
+  }
+  return meta;
+}
