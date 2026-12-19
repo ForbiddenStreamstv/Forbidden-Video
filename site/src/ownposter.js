@@ -55,6 +55,11 @@ async function loadSettings(env) {
 
 export async function handleOwnPoster(request, env, ctx, url) {
   if (url.pathname === "/fvposter-samples") return samplesPage();
+  if (url.pathname === "/fvposter-version") {
+    // The apps ask this when they open; a new value (after a Save) makes them clear saved posters.
+    const st = await loadSettings(env);
+    return new Response(JSON.stringify({ v: st.v }), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+  }
   const params = new URLSearchParams(url.search);
   params.delete("check");
   const previewRaw = params.get("preview");
