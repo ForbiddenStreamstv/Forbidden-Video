@@ -331,69 +331,114 @@ figure{margin:0}img{width:100%;border-radius:10px;display:block;background:#1620
 }
 
 function adminPage() {
-  const corner = (name) => `<select name="${name}"><option value="top-left">Top left</option><option value="top-right">Top right</option><option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option></select>`;
-  return new Response(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Poster designer – Forbidden Video</title>
+  // Corner picker: four buttons laid out like the corners of a poster.
+  const corner = (name) => `<div class="corners" role="radiogroup">
+${CORNERS.map((c) => `<label class="cb c-${c}" title="${c.replace("-", " ")}"><input type="radio" name="${name}" value="${c}"><span></span></label>`).join("")}
+<div class="mini">Poster</div></div>`;
+  const seg = (name, opts) => `<div class="seg">${opts.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}"><span>${t}</span></label>`).join("")}</div>`;
+  const toggle = (name) => `<label class="sw"><input type="checkbox" name="${name}"><span></span></label>`;
+  const slider = (name, min, max, step) => `<div class="sl"><input type="range" name="${name}" min="${min}" max="${max}" step="${step}"><output data-for="${name}"></output></div>`;
+  const row = (title, control, hint = "") => `<div class="row"><div><div class="rt">${title}</div>${hint ? `<div class="hint">${hint}</div>` : ""}</div>${control}</div>`;
+  const SWATCHES = ["#5FEA2B", "#9BE564", "#2BEA8C", "#FFFFFF", "#F2C230", "#2BC8EA", "#E040FB", "#FF5A4E"];
+  const titles = [["tt1375666", "movie", "Inception"], ["tt0903747", "series", "Breaking Bad"], ["tt3121722", "series", "PAW Patrol"], ["tt0468569", "movie", "The Dark Knight"], ["tt0944947", "series", "Game of Thrones"], ["tt0063951", "series", "Sesame Street"]];
+
+  return new Response(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="theme-color" content="#0a0f0a"><title>Poster designer – Forbidden Video</title>
 <style>
-:root{--a:#5FEA2B}*{box-sizing:border-box}body{margin:0;background:#0b0f0a;color:#e8f5e0;font:15px system-ui,sans-serif}
-header{padding:14px 16px;border-bottom:1px solid #1d2a1b;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-h1{font-size:18px;margin:0;color:var(--a)}a{color:var(--a)}
-.wrap{display:grid;grid-template-columns:minmax(280px,360px) 1fr;gap:20px;padding:16px}
-@media(max-width:800px){.wrap{grid-template-columns:1fr}.prev{order:-1}}
-fieldset{border:1px solid #1d2a1b;border-radius:12px;margin:0 0 14px;padding:10px 14px}legend{color:var(--a);font-weight:600;padding:0 6px}
-label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0}
-select,input[type=text]{background:#121a11;color:#e8f5e0;border:1px solid #2b3d28;border-radius:8px;padding:6px 8px;min-width:130px;font-size:15px}
-input[type=range]{width:150px;accent-color:var(--a)}input[type=checkbox]{width:22px;height:22px;accent-color:var(--a)}
-input[type=color]{width:48px;height:32px;border:none;background:none}
-.btns{display:flex;gap:8px;position:sticky;bottom:0;background:#0b0f0a;padding:10px 0;flex-wrap:wrap}
-button{border:0;border-radius:10px;padding:11px 14px;font-weight:700;cursor:pointer;font-size:15px}
-.save{background:var(--a);color:#0b120a;flex:1}.ghost{background:#1a2618;color:#e8f5e0}
-.g{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.g2{display:grid;grid-template-columns:1fr;gap:10px;margin-top:10px}
-@media(min-width:801px){.g{grid-template-columns:repeat(4,1fr)}.g2{grid-template-columns:repeat(2,1fr)}}
-img{width:100%;border-radius:10px;display:block;background:#162016;aspect-ratio:2/3}.w img{aspect-ratio:16/9}
-#msg{min-height:20px;color:var(--a)}.note{color:#9bb592;font-size:13px}
+:root{--a:#5FEA2B;--bg:#0a0f0a;--card:#111811;--line:#1f2c1d;--text:#e8f5e0;--mut:#8fa888}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(10,15,10,.92);backdrop-filter:blur(8px);z-index:5}
+.brand{font-weight:800;letter-spacing:.3px}.brand b{color:var(--a)}.tag{font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:2px 9px}
+header a{margin-left:auto;color:var(--mut);text-decoration:none;font-size:14px}header a:hover{color:var(--a)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:22px;max-width:1100px;margin:0 auto;padding:18px}
+@media(max-width:860px){main{grid-template-columns:1fr}.preview{order:-1}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px}
+.tabs{display:flex;gap:4px;padding:6px;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs button{flex:1;white-space:nowrap;background:none;border:0;color:var(--mut);font:600 14px system-ui,sans-serif;padding:10px 12px;border-radius:10px;cursor:pointer}
+.tabs button.on{background:var(--a);color:#0b120a}
+.panel{display:none;padding:6px 18px 12px}.panel.on{display:block}
+.row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}.row:last-child{border-bottom:0}
+.rt{font-weight:600}.hint{color:var(--mut);font-size:13px;margin-top:2px}
+.seg{display:inline-flex;background:#0b120a;border:1px solid var(--line);border-radius:10px;padding:3px}
+.seg input{display:none}.seg span{display:block;padding:7px 14px;border-radius:8px;color:var(--mut);font-weight:600;cursor:pointer}
+.seg input:checked+span{background:var(--a);color:#0b120a}
+.sw{position:relative;width:48px;height:28px;flex:none}.sw input{display:none}
+.sw span{position:absolute;inset:0;background:#26331f;border-radius:99px;transition:.2s;cursor:pointer}
+.sw span:after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#cfd9ca;transition:.2s}
+.sw input:checked+span{background:var(--a)}.sw input:checked+span:after{left:23px;background:#0b120a}
+.sl{display:flex;align-items:center;gap:10px}.sl input{width:150px;accent-color:var(--a)}.sl output{min-width:38px;text-align:right;color:var(--a);font-weight:700;font-variant-numeric:tabular-nums}
+.corners{position:relative;width:70px;height:96px;border:2px solid var(--line);border-radius:8px;background:#0b120a;flex:none}
+.corners .mini{position:absolute;inset:0;display:grid;place-items:center;font-size:10px;color:#3d5236;pointer-events:none}
+.cb{position:absolute;width:24px;height:16px;cursor:pointer}.cb input{display:none}
+.cb span{display:block;width:100%;height:100%;border-radius:4px;border:2px solid #3d5236}
+.cb input:checked+span{background:var(--a);border-color:var(--a)}
+.c-top-left{left:5px;top:5px}.c-top-right{right:5px;top:5px}.c-bottom-left{left:5px;bottom:5px}.c-bottom-right{right:5px;bottom:5px}
+.sw8{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:230px}
+.sw8 button{width:26px;height:26px;border-radius:50%;border:2px solid transparent;cursor:pointer}.sw8 button.on{border-color:#fff}
+.sw8 input[type=color]{width:30px;height:30px;border:0;background:none;padding:0;cursor:pointer}
+input[type=text]{background:#0b120a;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:8px 10px;width:130px;font-size:15px}
+input[type=text]:focus{outline:2px solid var(--a);border-color:transparent}
+.preview .card{padding:14px;position:sticky;top:76px}
+.ph{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.ph h2{font-size:15px;margin:0}
+.stage{display:grid;place-items:center;background:#060906;border-radius:12px;padding:12px;min-height:200px}
+.stage img{display:block;border-radius:10px;max-width:100%;box-shadow:0 8px 30px rgba(0,0,0,.6)}
+.stage img.tall{width:250px;aspect-ratio:2/3}.stage img.wide{width:100%;aspect-ratio:16/9}
+@media(max-width:860px){.stage img.tall{width:180px}.preview .card{position:static}}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.chips button{background:#0b120a;border:1px solid var(--line);color:var(--mut);border-radius:99px;padding:6px 11px;font-size:13px;cursor:pointer}
+.chips button.on{border-color:var(--a);color:var(--a)}
+.bar{display:flex;gap:8px;padding:14px 18px;border-top:1px solid var(--line);position:sticky;bottom:0;background:var(--card);border-radius:0 0 16px 16px;align-items:center;flex-wrap:wrap}
+.bar button{border:0;border-radius:10px;padding:11px 16px;font:700 15px system-ui,sans-serif;cursor:pointer}
+.save{background:var(--a);color:#0b120a;margin-left:auto;min-width:120px}.ghost{background:#1a2618;color:var(--text)}
+#msg{font-size:14px;color:var(--mut)}
+@media(max-width:560px){.tag{display:none}header{padding:12px 14px}.bar #msg{flex-basis:100%}.bar .save{flex:1;margin-left:0}.bar button{padding:11px 14px}.stage img.tall{width:150px}.row{gap:10px}.sl input{width:120px}}#msg.dirty{color:#F2C230}#msg.ok{color:var(--a)}
 </style></head><body>
-<header><h1>Poster designer</h1><span class="note">Changes preview live. Press Save to use them on every account.</span> <a href="/owner">← Owner page</a></header>
-<div class="wrap">
-<form id="f">
-<fieldset><legend>Look</legend>
-<label>Accent colour <input type="color" name="accent"></label>
-<label>Badge style <select name="style"><option value="outline">Outline</option><option value="solid">Solid</option></select></label>
-<label>Badge size <input type="range" name="size" min="0.6" max="1.8" step="0.05"></label>
-<label>Corner rounding <input type="range" name="radius" min="0" max="30" step="1"></label>
-<label>Dark fade behind badges <input type="range" name="shade" min="0" max="2" step="0.1"></label>
-<label>Accent line along the bottom <input type="checkbox" name="strip"></label>
-</fieldset>
-<fieldset><legend>Age rating</legend>
-<label>Show <input type="checkbox" name="showAge"></label>
-<label>Corner ${corner("agePos")}</label>
-</fieldset>
-<fieldset><legend>4K and Dolby</legend>
-<label>Show 4K <input type="checkbox" name="show4k"></label>
-<label>4K text <input type="text" name="label4k" maxlength="10"></label>
-<label>Show Dolby <input type="checkbox" name="showDolby"></label>
-<label>Dolby text <input type="text" name="labelDolby" maxlength="10"></label>
-<label>Show VISION / ATMOS under it <input type="checkbox" name="dolbyDetail"></label>
-<label>Corner ${corner("qualityPos")}</label>
-</fieldset>
-<fieldset><legend>Score</legend>
-<label>Show <input type="checkbox" name="showScore"></label>
-<label>Corner ${corner("scorePos")}</label>
-<label>Green / yellow / red star <input type="checkbox" name="trafficScore"></label>
-</fieldset>
-<div id="msg"></div>
-<div class="btns"><button type="button" class="ghost" id="reset">Default look</button><button type="button" class="ghost" id="undo">Undo</button><button type="button" class="save" id="save">Save</button></div>
+<header><div class="brand">FORBIDDEN <b>VIDEO</b></div><span class="tag">Poster designer</span><a href="/owner">← Owner page</a></header>
+<main>
+<form id="f" class="card" onsubmit="return false">
+<nav class="tabs"><button type="button" data-tab="look" class="on">Look</button><button type="button" data-tab="age">Age rating</button><button type="button" data-tab="quality">4K &amp; Dolby</button><button type="button" data-tab="score">Score</button></nav>
+<section class="panel on" data-panel="look">
+${row("Accent colour", `<div class="sw8" id="swatches">${SWATCHES.map((c) => `<button type="button" data-c="${c}" style="background:${c}"></button>`).join("")}<input type="color" name="accent" title="Pick any colour"></div>`)}
+${row("Badge style", seg("style", [["outline", "Outline"], ["solid", "Solid"]]))}
+${row("Badge size", slider("size", 0.6, 1.8, 0.05))}
+${row("Corner rounding", slider("radius", 0, 30, 1))}
+${row("Dark fade", slider("shade", 0, 2, 0.1), "Shading behind the badges so they stand out")}
+${row("Accent line", toggle("strip"), "Thin line along the bottom edge")}
+</section>
+<section class="panel" data-panel="age">
+${row("Show age rating", toggle("showAge"), "PG-13, TV-MA, TV-Y…")}
+${row("Corner", corner("agePos"))}
+</section>
+<section class="panel" data-panel="quality">
+${row("Show 4K", toggle("show4k"))}
+${row("4K text", `<input type="text" name="label4k" maxlength="10">`)}
+${row("Show Dolby", toggle("showDolby"))}
+${row("Dolby text", `<input type="text" name="labelDolby" maxlength="10">`)}
+${row("Vision / Atmos line", toggle("dolbyDetail"), "Small line under the Dolby badge")}
+${row("Corner", corner("qualityPos"), "Where 4K and Dolby go")}
+</section>
+<section class="panel" data-panel="score">
+${row("Show score", toggle("showScore"), "TMDB score with a star")}
+${row("Star colour", seg("trafficScore", [["true", "Green / yellow / red"], ["false", "Accent"]]))}
+${row("Corner", corner("scorePos"))}
+</section>
+<div class="bar"><span id="msg"></span><button type="button" class="ghost" id="reset">Default</button><button type="button" class="ghost" id="undo">Undo</button><button type="button" class="save" id="save">Save</button></div>
 </form>
-<div class="prev"><div class="g" id="g"></div><div class="g2" id="g2"></div></div>
-</div>
+<aside class="preview"><div class="card">
+<div class="ph"><h2>Live preview</h2>${seg("shape", [["poster", "Tall"], ["landscape", "Wide"]])}</div>
+<div class="stage"><img id="pimg" class="tall" alt=""></div>
+<div class="chips" id="chips">${titles.map(([id, t, n], i) => `<button type="button" data-id="${id}" data-type="${t}"${i === 0 ? ' class="on"' : ""}>${n}</button>`).join("")}</div>
+</div></aside>
+</main>
 <script>
-const ITEMS = ${JSON.stringify(SAMPLE_ITEMS)};
-const f = document.getElementById("f"), msg = document.getElementById("msg");
-let saved = null, defaults = null, timer = null;
+const f = document.getElementById("f"), msg = document.getElementById("msg"), img = document.getElementById("pimg");
+let saved = null, defaults = null, timer = null, pick = { id: "tt1375666", type: "movie" }, shape = "poster";
+const BOOL_SEG = ["trafficScore"];
 function read() {
   const s = {};
   for (const el of f.elements) {
     if (!el.name) continue;
     if (el.type === "checkbox") s[el.name] = el.checked;
+    else if (el.type === "radio") { if (el.checked) s[el.name] = BOOL_SEG.includes(el.name) ? el.value === "true" : el.value; }
     else if (el.type === "range") s[el.name] = Number(el.value);
     else s[el.name] = el.value;
   }
@@ -402,29 +447,53 @@ function read() {
 function fill(s) {
   for (const el of f.elements) {
     if (!el.name || !(el.name in s)) continue;
-    if (el.type === "checkbox") el.checked = !!s[el.name]; else el.value = s[el.name];
+    if (el.type === "checkbox") el.checked = !!s[el.name];
+    else if (el.type === "radio") el.checked = String(s[el.name]) === el.value;
+    else el.value = s[el.name];
   }
-  document.documentElement.style.setProperty("--a", s.accent);
+  outputs(); accent(s.accent);
 }
-function src(id, type, shape, s) {
-  return "/fvposter?imdb_id=" + id + "&stremio_id=" + id + "&type=" + type + "&shape=" + shape + "&preview=" + encodeURIComponent(JSON.stringify(s));
+function outputs() {
+  document.querySelectorAll("output[data-for]").forEach((o) => {
+    const v = Number(f.elements[o.dataset.for].value);
+    o.textContent = o.dataset.for === "size" ? Math.round(v * 100) + "%" : o.dataset.for === "radius" ? v : v.toFixed(1);
+  });
+}
+function accent(c) {
+  document.documentElement.style.setProperty("--a", c);
+  document.querySelectorAll("#swatches button").forEach((b) => b.classList.toggle("on", b.dataset.c.toLowerCase() === String(c).toLowerCase()));
 }
 function render() {
   const s = read();
-  document.documentElement.style.setProperty("--a", s.accent);
-  document.getElementById("g").innerHTML = ITEMS.slice(0, 4).map(([id, t]) => '<img src="' + src(id, t, "poster", s) + '">').join("");
-  document.getElementById("g2").innerHTML = ITEMS.slice(0, 2).map(([id, t]) => '<div class="w"><img src="' + src(id, t, "landscape", s) + '"></div>').join("");
-  msg.textContent = JSON.stringify(s) !== JSON.stringify(saved) ? "Not saved yet." : "";
+  accent(s.accent);
+  img.className = shape === "landscape" ? "wide" : "tall";
+  img.src = "/fvposter?imdb_id=" + pick.id + "&stremio_id=" + pick.id + "&type=" + pick.type + "&shape=" + shape + "&preview=" + encodeURIComponent(JSON.stringify(s));
+  const dirty = Object.keys(s).some((k) => String(s[k]).toLowerCase() !== String(saved[k]).toLowerCase());
+  msg.textContent = dirty ? "Not saved yet" : "Saved";
+  msg.className = dirty ? "dirty" : "ok";
 }
-f.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(render, 350); });
+const later = () => { outputs(); clearTimeout(timer); timer = setTimeout(render, 300); };
+f.addEventListener("input", later);
+f.addEventListener("change", later);
+document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("on", p.dataset.panel === b.dataset.tab));
+});
+document.querySelectorAll("#swatches button").forEach((b) => b.onclick = () => { f.elements.accent.value = b.dataset.c; later(); });
+document.querySelectorAll("#chips button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("#chips button").forEach((x) => x.classList.toggle("on", x === b));
+  pick = { id: b.dataset.id, type: b.dataset.type }; render();
+});
+document.querySelectorAll('input[name="shape"]').forEach((r) => { if (r.value === "poster") r.checked = true; r.onchange = () => { shape = r.value; render(); }; });
 document.getElementById("reset").onclick = () => { fill(defaults); render(); };
 document.getElementById("undo").onclick = () => { fill(saved); render(); };
 document.getElementById("save").onclick = async () => {
-  msg.textContent = "Saving…";
+  msg.textContent = "Saving…"; msg.className = "";
   const r = await fetch("/owner/api/posters", { method: "POST", headers: { "Content-Type": "application/json", "X-FV-Owner": "1" }, body: JSON.stringify({ settings: read() }) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) { msg.textContent = j.error || "Could not save."; return; }
-  saved = j.settings; fill(saved); msg.textContent = "Saved. New posters use this look.";
+  if (!r.ok) { msg.textContent = j.error || "Could not save."; msg.className = "dirty"; return; }
+  saved = j.settings; fill(saved); render();
+  msg.textContent = "Saved. Apps update next time they open."; msg.className = "ok";
 };
 (async () => {
   const r = await fetch("/owner/api/posters");
