@@ -156,7 +156,7 @@ class ForbiddenAccount @Inject constructor(
         }
         val builtIns = (listOf("$siteUrl/catalogs/manifest.json") + EXTRA_BUILT_IN_ADDONS).map { key(it) }.toSet()
         val installed = addonRepository.getInstalledAddons().first()
-            .filterNot { key(manifestUrl(it.baseUrl)) in builtIns }
+            .filterNot { key(manifestUrl(it.baseUrl)) in builtIns || isRetired(it.baseUrl) }
 
         if (remoteUrls.isEmpty()) {
             if (installed.isEmpty()) return "Signed in. Add addons on the website, then press Sync."
@@ -174,8 +174,9 @@ class ForbiddenAccount @Inject constructor(
         // Home (never Home rows or the Movies / TV Shows browse lists; see isCatalogDisabled and
         // effectiveHeroKeys). Kids profiles load their age-filtered lists from the website too.
         val builtIn = "$siteUrl/catalogs/manifest.json"
-        // Also on every account automatically (owner's choice): BetterPosters catalogs, OpenSubtitles v3.
-        val addons = remoteUrls.filterNot { key(it) in builtIns } + builtIn + EXTRA_BUILT_IN_ADDONS
+        // Also on every account automatically (owner's choice): Forbidden Posters, OpenSubtitles v3.
+        // BetterPosters was replaced by Forbidden Posters (Dec 18): removed from every account.
+        val addons = remoteUrls.filterNot { key(it) in builtIns || isRetired(it) } + builtIn + EXTRA_BUILT_IN_ADDONS
         addonPreferences.replaceMainProfileAddons(addons)
         return "Addons synced (${addons.size})."
     }
@@ -197,9 +198,13 @@ class ForbiddenAccount @Inject constructor(
             }
         }
 
+    private fun isRetired(url: String): Boolean = RETIRED_ADDON_HOSTS.any { url.contains(it, ignoreCase = true) }
+
     private companion object {
+        /** Addons taken off every account (owner's choice). */
+        val RETIRED_ADDON_HOSTS = listOf("btttr.cc")
         val EXTRA_BUILT_IN_ADDONS = listOf(
-            "https://btttr.cc/TY87bsMwEETvMjUDGC6cgBdIb6QLXKylNa2AH4VcKrYF3T0gJTrpHt8MBtwZHQnZYBL0JywJJ3lxUA0TFCT0dK9ypT9HUOiCG7yp8YYl37AUJLLvW-X5KKUxjNlSrEHjdXzEScGxEPS8KLj-bIck0HDd7XKepvH2RtMhP6bdgeLXPr9e60QSjtBzHdDwwXPRMZjIKUFLzLx94YPKxReyiRW-M9lB7qtbS-kaft7ZR_4vjiSDN82Q4SbqzrL8Ag/manifest.json",
+            "https://forbiddentv.com/posters/manifest.json",
             "https://opensubtitles-v3.strem.io/manifest.json",
         )
         const val KEY_TOKEN = "token"
