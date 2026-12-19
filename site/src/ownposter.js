@@ -21,6 +21,7 @@ export const DEFAULTS = {
   trafficScore: true,      // score star green/yellow/red (false = accent colour)
   showAge: true, agePos: "top-left",
   show4k: true, showDolby: true, qualityPos: "top-right", label4k: "4K", labelDolby: "DOLBY",
+  dolbyDetail: true,       // second line on the Dolby badge: VISION / ATMOS / VISION · ATMOS
   showScore: true, scorePos: "bottom-left",
 };
 const CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"];
@@ -34,7 +35,7 @@ function clean(input) {
   s.size = num(i.size, 0.6, 1.8, s.size);
   s.radius = num(i.radius, 0, 30, s.radius);
   s.shade = num(i.shade, 0, 2, s.shade);
-  for (const k of ["strip", "trafficScore", "showAge", "show4k", "showDolby", "showScore"]) if (typeof i[k] === "boolean") s[k] = i[k];
+  for (const k of ["strip", "trafficScore", "showAge", "show4k", "showDolby", "showScore", "dolbyDetail"]) if (typeof i[k] === "boolean") s[k] = i[k];
   for (const k of ["agePos", "qualityPos", "scorePos"]) if (CORNERS.includes(i[k])) s[k] = i[k];
   for (const k of ["label4k", "labelDolby"]) if (typeof i[k] === "string") s[k] = i[k].replace(/[^\w +.\-]/g, "").slice(0, 10);
   return s;
@@ -67,7 +68,7 @@ export async function handleOwnPoster(request, env, ctx, url) {
   } else {
     const st = await loadSettings(env);
     settings = st.s;
-    cacheKey = new Request(`https://forbiddentv.com/fvposter-cache/v5/${st.v}?${params}`);
+    cacheKey = new Request(`https://forbiddentv.com/fvposter-cache/v6/${st.v}?${params}`);
     const hit = await caches.default.match(cacheKey);
     if (hit) return hit;
   }
@@ -81,8 +82,8 @@ export async function handleOwnPoster(request, env, ctx, url) {
   if (!img.ok) return new Response("Poster unavailable", { status: 502 });
   const mime = img.headers.get("content-type") || "image/jpeg";
   const b64 = toBase64(new Uint8Array(await img.arrayBuffer()));
-  const q = (settings.show4k || settings.showDolby) ? await quality(info.imdb, info.isTv, ctx) : { uhd: false, dolby: false };
-  const svg = buildSvg(settings, { landscape, dataUri: `data:${mime};base64,${b64}`, age: info.age, score: info.score, uhd: q.uhd, dolby: q.dolby });
+  const q = (settings.show4k || settings.showDolby) ? await quality(info.imdb, info.isTv, ctx) : { uhd: false, vision: false, atmos: false };
+  const svg = buildSvg(settings, { landscape, dataUri: `data:${mime};base64,${b64}`, age: info.age, score: info.score, uhd: q.uhd, vision: q.vision, atmos: q.atmos });
   const res = new Response(svg, {
     headers: {
       "Content-Type": "image/svg+xml; charset=utf-8",
@@ -168,12 +169,12 @@ async function lookup(env, params) {
   return { poster: d.poster_path, backdrop: d.backdrop_path, age: age.trim(), score, title: d.title || d.name || "", imdb, isTv };
 }
 
-/** {uhd, dolby}: is a 4K / Dolby Vision or Atmos release listed? Kept a day (6 h when unknown). */
+/** {uhd, vision, atmos}: is a 4K / Dolby Vision / Dolby Atmos release listed? Kept a day (6 h when unknown). */
 async function quality(imdb, isTv, ctx) {
-  const none = { uhd: false, dolby: false };
+  const none = { uhd: false, vision: false, atmos: false };
   if (!imdb) return none;
   const cache = caches.default;
-  const key = new Request(`https://forbiddentv.com/fvquality-cache/v1/${isTv ? "s" : "m"}/${imdb}`);
+  const key = new Request(`https://forbiddentv.com/fvquality-cache/v2/${isTv ? "s" : "m"}/${imdb}`);
   const hit = await cache.match(key);
   if (hit) return hit.json();
   let out = none, ok = false;
@@ -183,7 +184,7 @@ async function quality(imdb, isTv, ctx) {
     if (r.ok) {
       const j = await r.json();
       const text = (j.streams || []).map((x) => `${x.name || ""} ${x.title || ""} ${x.description || ""}`).join("\n");
-      out = { uhd: /2160p|\b4k\b|\bUHD\b/i.test(text), dolby: /\bDV\b|dolby ?vision|\bDoVi\b|atmos/i.test(text) };
+      out = { uhd: /2160p|\b4k\b|\bUHD\b/i.test(text), vision: /\bDV\b|dolby ?vision|\bDoVi\b/i.test(text), atmos: /atmos/i.test(text) };
       ok = true;
     }
   } catch {}
@@ -208,13 +209,31 @@ function textBadge(label, u, set, kind) {
   let fill, stroke, color;
   if (kind === "age") { fill = solid ? set.accent : DARK; stroke = set.accent; color = solid ? DARK : "#FFFFFF"; }
   else if (kind === "4k") { fill = solid ? set.accent : DARK; stroke = set.accent; color = solid ? DARK : set.accent; }
-  else { fill = solid ? "#FFFFFF" : DARK; stroke = "#FFFFFF"; color = solid ? DARK : "#FFFFFF"; }
+  else { fill = solid ? set.accent : DARK; stroke = set.accent; color = solid ? DARK : set.accent; }
   const rx = Math.min(h / 2, Math.round(set.radius * u));
   return {
     w, h,
     draw: (x, y) => `<g transform="translate(${x},${y})">
 <rect x="0" y="0" width="${w}" height="${h}" rx="${rx}" fill="${fill}" fill-opacity="0.9" stroke="${stroke}" stroke-width="${(3 * u).toFixed(1)}"/>
 <text x="${w / 2}" y="${Math.round(h * 0.7)}" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-weight="bold" font-size="${fs}" letter-spacing="${(0.6 * u).toFixed(1)}" fill="${color}">${esc(label)}</text>
+</g>`,
+  };
+}
+
+// Dolby badge: the label on top and, when known, the formats underneath (our own design, accent colour).
+function dolbyBadge(label, detail, u, set) {
+  if (!detail) return textBadge(label, u, set, "dolby");
+  const fs = Math.round(24 * u), fs2 = Math.round(13 * u), h = Math.round(54 * u);
+  const w = Math.round(Math.max(label.length * fs * 0.68, detail.length * fs2 * 0.68) + 26 * u);
+  const solid = set.style === "solid";
+  const fill = solid ? set.accent : DARK, main = solid ? DARK : set.accent, sub = solid ? DARK : "#E8F5E0";
+  const rx = Math.min(h / 2, Math.round(set.radius * u));
+  return {
+    w, h,
+    draw: (x, y) => `<g transform="translate(${x},${y})">
+<rect x="0" y="0" width="${w}" height="${h}" rx="${rx}" fill="${fill}" fill-opacity="0.9" stroke="${set.accent}" stroke-width="${(3 * u).toFixed(1)}"/>
+<text x="${w / 2}" y="${Math.round(h * 0.52)}" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-weight="bold" font-size="${fs}" letter-spacing="${(0.6 * u).toFixed(1)}" fill="${main}">${esc(label)}</text>
+<text x="${w / 2}" y="${Math.round(h * 0.84)}" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-weight="bold" font-size="${fs2}" letter-spacing="${(1.2 * u).toFixed(1)}" fill="${sub}">${esc(detail)}</text>
 </g>`,
   };
 }
@@ -242,7 +261,7 @@ function scoreBadge(score, u, set) {
   };
 }
 
-export function buildSvg(set, { landscape, dataUri, age, score, uhd, dolby }) {
+export function buildSvg(set, { landscape, dataUri, age, score, uhd, vision, atmos }) {
   const W = landscape ? 780 : 500, H = landscape ? 439 : 750;
   const u = (landscape ? 1 : 1.35) * set.size;
   const pad = Math.round(18 * u), gap = Math.round(10 * u);
@@ -258,7 +277,10 @@ export function buildSvg(set, { landscape, dataUri, age, score, uhd, dolby }) {
   const corners = { "top-left": [], "top-right": [], "bottom-left": [], "bottom-right": [] };
   if (set.showAge && age) corners[set.agePos].push(textBadge(age, u, set, "age"));
   if (set.show4k && uhd && set.label4k) corners[set.qualityPos].push(textBadge(set.label4k, u, set, "4k"));
-  if (set.showDolby && dolby && set.labelDolby) corners[set.qualityPos].push(textBadge(set.labelDolby, u, set, "dolby"));
+  if (set.showDolby && (vision || atmos) && set.labelDolby) {
+    const detail = set.dolbyDetail ? [vision && "VISION", atmos && "ATMOS"].filter(Boolean).join(" \u00B7 ") : "";
+    corners[set.qualityPos].push(dolbyBadge(set.labelDolby, detail, u, set));
+  }
   if (set.showScore && score != null) corners[set.scorePos].push(scoreBadge(score, u, set));
 
   if (sh > 0 && (corners["top-left"].length || corners["top-right"].length)) parts.push(`<rect x="0" y="0" width="${W}" height="${Math.round(H * 0.2)}" fill="url(#t)"/>`);
@@ -345,6 +367,7 @@ img{width:100%;border-radius:10px;display:block;background:#162016;aspect-ratio:
 <label>4K text <input type="text" name="label4k" maxlength="10"></label>
 <label>Show Dolby <input type="checkbox" name="showDolby"></label>
 <label>Dolby text <input type="text" name="labelDolby" maxlength="10"></label>
+<label>Show VISION / ATMOS under it <input type="checkbox" name="dolbyDetail"></label>
 <label>Corner ${corner("qualityPos")}</label>
 </fieldset>
 <fieldset><legend>Score</legend>
