@@ -107,6 +107,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
             .getString("locale_tag", null)
         LocaleCache.localeTag = tag ?: ""
         com.nuvio.tv.core.poster.PosterLookCheck.start(this)
+        com.nuvio.tv.data.repository.SiteRowLayout.start(this)
     }
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)

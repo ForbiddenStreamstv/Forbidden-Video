@@ -311,7 +311,10 @@ internal fun HomeViewModel.rebuildCatalogOrder(addons: List<Addon>) {
     synchronized(catalogStateLock) {
         // Then the streaming services in a fixed order (movies, then shows), the same on every account.
         val week = catalogOrder
-            .filter { it.contains("fv-week-") || it.contains("fv-friends-") || FORBIDDEN_SERVICE_ORDER.any { s -> it.contains("_fv-${s}-") } }
+            .filter {
+                it.contains("fv-week-") || it.contains("fv-friends-") || FORBIDDEN_SERVICE_ORDER.any { s -> it.contains("_fv-${s}-") } ||
+                    com.nuvio.tv.data.repository.SiteRowLayout.rankOf(it) != null
+            }
             .sortedBy { forbiddenFixedRowRank(it) }
         if (week.isNotEmpty()) {
             catalogOrder.removeAll(week.toSet())
@@ -362,7 +365,12 @@ internal fun HomeViewModel.isCatalogDisabled(
     if (profileManager.activeProfile?.kidsAge != null) return !(site && catalogId.startsWith("fvk-"))
     // (Friends' recommendations live on the Friends page, not Home.)
     // Grown-ups: the Top 20 rows and the premium streaming services (Netflix, HBO Max, …) are Home rows.
-    if (site) return !(catalogId.startsWith("fv-week-") || FORBIDDEN_SERVICE_ROW.matches(catalogId))
+    // The owner picks these rows and their order at forbiddentv.com/owner/catalogs (SiteRowLayout);
+    // until that list has loaded once, the built-in rule applies.
+    if (site) {
+        com.nuvio.tv.data.repository.SiteRowLayout.order?.let { return catalogId !in it }
+        return !(catalogId.startsWith("fv-week-") || FORBIDDEN_SERVICE_ROW.matches(catalogId))
+    }
     // Debrid-account rows (Premiumize, TorBox — e.g. Torrentio's "your downloads" catalogs) never show on Home.
     if (listOf(addonId, catalogId, catalogName).any { f -> listOf("premiumize", "torbox").any { f.contains(it, ignoreCase = true) } }) {
         return true
@@ -487,6 +495,9 @@ private val FORBIDDEN_SERVICE_ORDER =
 /** Fixed Home order on every account: Top 20 movies, Top 20 shows, then each service (movies, shows). */
 private fun forbiddenFixedRowRank(key: String): Int {
     if (key.contains("fv-friends-")) return 0
+    // The owner's order from the website, when it has loaded.
+    com.nuvio.tv.data.repository.SiteRowLayout.rankOf(key)?.let { return 10 + it }
+    if (com.nuvio.tv.data.repository.SiteRowLayout.order != null) return 1000
     if (key.contains("fv-week-movie")) return 1
     if (key.contains("fv-week-series")) return 2
     val i = FORBIDDEN_SERVICE_ORDER.indexOfFirst { key.contains("_fv-${it}-") }
