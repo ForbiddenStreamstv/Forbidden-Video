@@ -1,6 +1,7 @@
 // Forbidden Video's own posters: GET /fvposter?imdb_id=tt..|tmdb_id=..&type=movie|series&shape=poster|landscape
-// Builds an SVG from the TMDB artwork with two badges: the age rating (top left) and the TMDB score
-// (bottom left), in the app's slime-green style. Both apps decode SVG (coil-svg). The artwork is
+// Builds an SVG from the TMDB artwork with badges: the age rating (top left), 4K and DOLBY (top right,
+// when a 2160p or Dolby Vision/Atmos release is listed by the public Torrentio addon; series check S1E1)
+// and the TMDB score (bottom left), in the app's slime-green style. Both apps decode SVG (coil-svg). The artwork is
 // embedded in the SVG so the app makes one request per poster. Each finished poster is kept in
 // Cloudflare's cache for a day. /fvposter-samples shows a page of examples.
 
@@ -13,7 +14,7 @@ export async function handleOwnPoster(request, env, ctx, url) {
   params.delete("check");
   params.sort();
   const cache = caches.default;
-  const key = new Request(`https://forbiddentv.com/fvposter-cache/v3?${params}`);
+  const key = new Request(`https://forbiddentv.com/fvposter-cache/v4?${params}`);
   const hit = await cache.match(key);
   if (hit) return hit;
 
@@ -26,7 +27,8 @@ export async function handleOwnPoster(request, env, ctx, url) {
   if (!img.ok) return new Response("Poster unavailable", { status: 502 });
   const mime = img.headers.get("content-type") || "image/jpeg";
   const b64 = toBase64(new Uint8Array(await img.arrayBuffer()));
-  const svg = buildSvg({ landscape, dataUri: `data:${mime};base64,${b64}`, age: info.age, score: info.score, title: info.title });
+  const q = await quality(info.imdb, info.isTv, ctx);
+  const svg = buildSvg({ landscape, dataUri: `data:${mime};base64,${b64}`, age: info.age, score: info.score, uhd: q.uhd, dolby: q.dolby });
   const res = new Response(svg, {
     headers: { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": `public, max-age=${DAY}`, "Access-Control-Allow-Origin": "*" },
   });
@@ -68,7 +70,7 @@ async function lookup(env, params) {
     const tv = (f.tv_results || [])[0], mv = (f.movie_results || [])[0];
     if (isTv && tv) id = tv.id; else if (!isTv && mv) id = mv.id; else if (tv) { id = tv.id; isTv = true; } else if (mv) { id = mv.id; isTv = false; } else return null;
   }
-  const d = await get(`${base}/${isTv ? "tv" : "movie"}/${id}?append_to_response=${isTv ? "content_ratings" : "release_dates"}`);
+  const d = await get(`${base}/${isTv ? "tv" : "movie"}/${id}?append_to_response=${isTv ? "content_ratings,external_ids" : "release_dates"}`);
   if (!d) return null;
   let age = "";
   if (isTv) {
@@ -79,7 +81,31 @@ async function lookup(env, params) {
     age = (us?.release_dates || []).map((x) => x.certification).find((c) => c) || "";
   }
   const score = d.vote_count >= 20 && d.vote_average > 0 ? Math.round(d.vote_average * 10) / 10 : null;
-  return { poster: d.poster_path, backdrop: d.backdrop_path, age: age.trim(), score, title: d.title || d.name || "" };
+  const imdb = d.imdb_id || d.external_ids?.imdb_id || null;
+  return { poster: d.poster_path, backdrop: d.backdrop_path, age: age.trim(), score, title: d.title || d.name || "", imdb, isTv };
+}
+
+/** {uhd, dolby}: is a 4K / Dolby Vision or Atmos release listed? Kept a day (6 h when unknown). */
+async function quality(imdb, isTv, ctx) {
+  const none = { uhd: false, dolby: false };
+  if (!imdb) return none;
+  const cache = caches.default;
+  const key = new Request(`https://forbiddentv.com/fvquality-cache/v1/${isTv ? "s" : "m"}/${imdb}`);
+  const hit = await cache.match(key);
+  if (hit) return hit.json();
+  let out = none, ok = false;
+  try {
+    const u = `https://torrentio.strem.fun/stream/${isTv ? "series" : "movie"}/${imdb}${isTv ? ":1:1" : ""}.json`;
+    const r = await fetch(u, { signal: AbortSignal.timeout(4000), headers: { Accept: "application/json" } });
+    if (r.ok) {
+      const j = await r.json();
+      const text = (j.streams || []).map((x) => `${x.name || ""} ${x.title || ""} ${x.description || ""}`).join("\n");
+      out = { uhd: /2160p|\b4k\b|\bUHD\b/i.test(text), dolby: /\bDV\b|dolby ?vision|\bDoVi\b|atmos/i.test(text) };
+      ok = true;
+    }
+  } catch {}
+  ctx.waitUntil(cache.put(key, new Response(JSON.stringify(out), { headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${ok ? DAY : 21600}` } })));
+  return out;
 }
 
 function scoreColor(s) {
@@ -88,7 +114,7 @@ function scoreColor(s) {
   return "#FF5A4E";
 }
 
-function buildSvg({ landscape, dataUri, age, score }) {
+function buildSvg({ landscape, dataUri, age, score, uhd, dolby }) {
   const W = landscape ? 780 : 500, H = landscape ? 439 : 750;
   const u = landscape ? 1 : 1.35; // badge scale (portrait tiles are small on screen)
   const pad = Math.round(18 * u);
@@ -110,6 +136,25 @@ function buildSvg({ landscape, dataUri, age, score }) {
 <rect x="0" y="0" width="${tw}" height="${h}" rx="${Math.round(10 * u)}" fill="#0B120A" fill-opacity="0.85" stroke="${GREEN}" stroke-width="${(3 * u).toFixed(1)}"/>
 <text x="${tw / 2}" y="${Math.round(h * 0.7)}" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-weight="bold" font-size="${fs}" fill="#FFFFFF">${esc(age)}</text>
 </g>`);
+  }
+
+  // Top right: 4K (green) and DOLBY (white outline), right-aligned.
+  {
+    const h = Math.round(48 * u), fs = Math.round(28 * u), gap = Math.round(10 * u);
+    let right = W - pad, top = pad;
+    const tags = [];
+    const k4 = { label: "4K", fill: GREEN, stroke: GREEN, color: "#0B120A" };
+    const dv = { label: "DOLBY", fill: "#0B120A", stroke: "#FFFFFF", color: "#FFFFFF" };
+    if (landscape) { if (dolby) tags.push(dv); if (uhd) tags.push(k4); } else { if (uhd) tags.push(k4); if (dolby) tags.push(dv); }
+    for (const t of tags) {
+      const tw = Math.round(t.label.length * fs * 0.68 + 28 * u);
+      const x = right - tw;
+      parts.push(`<g transform="translate(${x},${top})">
+<rect x="0" y="0" width="${tw}" height="${h}" rx="${Math.round(10 * u)}" fill="${t.fill}" fill-opacity="0.9" stroke="${t.stroke}" stroke-width="${(3 * u).toFixed(1)}"/>
+<text x="${tw / 2}" y="${Math.round(h * 0.7)}" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-weight="bold" font-size="${fs}" letter-spacing="${(1 * u).toFixed(1)}" fill="${t.color}">${t.label}</text>
+</g>`);
+      if (landscape) right = x - gap; else top += h + gap; // tall posters: stack DOLBY under 4K
+    }
   }
 
   if (score != null) {
