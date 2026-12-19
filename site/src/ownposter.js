@@ -1,22 +1,76 @@
 // Forbidden Video's own posters: GET /fvposter?imdb_id=tt..|tmdb_id=..&type=movie|series&shape=poster|landscape
-// Builds an SVG from the TMDB artwork with badges: the age rating (top left), 4K and DOLBY (top right,
-// when a 2160p or Dolby Vision/Atmos release is listed by the public Torrentio addon; series check S1E1)
-// and the TMDB score (bottom left), in the app's slime-green style. Both apps decode SVG (coil-svg). The artwork is
-// embedded in the SVG so the app makes one request per poster. Each finished poster is kept in
-// Cloudflare's cache for a day. /fvposter-samples shows a page of examples.
+// Builds an SVG from the TMDB artwork with badges: age rating, 4K and DOLBY (when the public Torrentio
+// addon lists a 2160p or Dolby Vision/Atmos release; series check S1E1) and the TMDB score. Both apps
+// decode SVG (coil-svg). The artwork is embedded so the app makes one request per poster. Each poster
+// is kept in Cloudflare's cache for a day; the cache key includes the settings' save time, so saving
+// new settings makes fresh posters.
+// The owner designs the look at /owner/posters (behind the master login); settings live in the D1
+// table poster_settings (one row, id 1). /fvposter-samples shows a page of examples.
+
+import { passed } from "./gate.js";
 
 const DAY = 86400;
-const GREEN = "#5FEA2B";
+
+export const DEFAULTS = {
+  accent: "#5FEA2B",
+  style: "outline",        // outline | solid
+  size: 1,                 // badge size, 0.6–1.8
+  radius: 10,              // badge corner rounding, 0–30
+  shade: 1,                // dark fade behind badges, 0–2
+  strip: true,             // thin accent line along the bottom
+  trafficScore: true,      // score star green/yellow/red (false = accent colour)
+  showAge: true, agePos: "top-left",
+  show4k: true, showDolby: true, qualityPos: "top-right", label4k: "4K", labelDolby: "DOLBY",
+  showScore: true, scorePos: "bottom-left",
+};
+const CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"];
+
+function clean(input) {
+  const s = { ...DEFAULTS };
+  const i = input && typeof input === "object" ? input : {};
+  if (/^#[0-9a-fA-F]{6}$/.test(i.accent || "")) s.accent = i.accent;
+  if (i.style === "solid" || i.style === "outline") s.style = i.style;
+  const num = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d);
+  s.size = num(i.size, 0.6, 1.8, s.size);
+  s.radius = num(i.radius, 0, 30, s.radius);
+  s.shade = num(i.shade, 0, 2, s.shade);
+  for (const k of ["strip", "trafficScore", "showAge", "show4k", "showDolby", "showScore"]) if (typeof i[k] === "boolean") s[k] = i[k];
+  for (const k of ["agePos", "qualityPos", "scorePos"]) if (CORNERS.includes(i[k])) s[k] = i[k];
+  for (const k of ["label4k", "labelDolby"]) if (typeof i[k] === "string") s[k] = i[k].replace(/[^\w +.\-]/g, "").slice(0, 10);
+  return s;
+}
+
+let memo = null; // { at, s, v }
+async function loadSettings(env) {
+  if (memo && Date.now() - memo.at < 30000) return memo;
+  let s = { ...DEFAULTS }, v = 0;
+  try {
+    const row = await env.DB.prepare("SELECT json, updated_at FROM poster_settings WHERE id = 1").first();
+    if (row) { s = clean(JSON.parse(row.json)); v = row.updated_at; }
+  } catch {}
+  memo = { at: Date.now(), s, v };
+  return memo;
+}
 
 export async function handleOwnPoster(request, env, ctx, url) {
   if (url.pathname === "/fvposter-samples") return samplesPage();
   const params = new URLSearchParams(url.search);
   params.delete("check");
+  const previewRaw = params.get("preview");
+  params.delete("preview");
   params.sort();
-  const cache = caches.default;
-  const key = new Request(`https://forbiddentv.com/fvposter-cache/v4?${params}`);
-  const hit = await cache.match(key);
-  if (hit) return hit;
+
+  let settings, cacheKey = null;
+  if (previewRaw) {
+    if (!(await passed(request, env))) return new Response("Enter the master login again.", { status: 401 });
+    try { settings = clean(JSON.parse(previewRaw)); } catch { settings = { ...DEFAULTS }; }
+  } else {
+    const st = await loadSettings(env);
+    settings = st.s;
+    cacheKey = new Request(`https://forbiddentv.com/fvposter-cache/v5/${st.v}?${params}`);
+    const hit = await caches.default.match(cacheKey);
+    if (hit) return hit;
+  }
 
   const landscape = params.get("shape") === "landscape";
   const info = await lookup(env, params).catch(() => null);
@@ -27,13 +81,42 @@ export async function handleOwnPoster(request, env, ctx, url) {
   if (!img.ok) return new Response("Poster unavailable", { status: 502 });
   const mime = img.headers.get("content-type") || "image/jpeg";
   const b64 = toBase64(new Uint8Array(await img.arrayBuffer()));
-  const q = await quality(info.imdb, info.isTv, ctx);
-  const svg = buildSvg({ landscape, dataUri: `data:${mime};base64,${b64}`, age: info.age, score: info.score, uhd: q.uhd, dolby: q.dolby });
+  const q = (settings.show4k || settings.showDolby) ? await quality(info.imdb, info.isTv, ctx) : { uhd: false, dolby: false };
+  const svg = buildSvg(settings, { landscape, dataUri: `data:${mime};base64,${b64}`, age: info.age, score: info.score, uhd: q.uhd, dolby: q.dolby });
   const res = new Response(svg, {
-    headers: { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": `public, max-age=${DAY}`, "Access-Control-Allow-Origin": "*" },
+    headers: {
+      "Content-Type": "image/svg+xml; charset=utf-8",
+      "Cache-Control": cacheKey ? `public, max-age=${DAY}` : "no-store",
+      "Access-Control-Allow-Origin": "*",
+    },
   });
-  ctx.waitUntil(cache.put(key, res.clone()));
+  if (cacheKey) ctx.waitUntil(caches.default.put(cacheKey, res.clone()));
   return res;
+}
+
+// ---- Owner settings page and API (called from owner.js after the master login check) ----
+export async function posterAdmin(request, env, url) {
+  const json = (d, status = 200) => new Response(JSON.stringify(d), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS poster_settings (id INTEGER PRIMARY KEY, json TEXT NOT NULL, updated_at INTEGER NOT NULL)").run();
+  if (url.pathname === "/owner/posters" && request.method === "GET") return adminPage();
+  if (url.pathname === "/owner/api/posters" && request.method === "GET") {
+    memo = null;
+    const st = await loadSettings(env);
+    return json({ settings: st.s, defaults: DEFAULTS, saved: st.v });
+  }
+  if (url.pathname === "/owner/api/posters" && request.method === "POST") {
+    if (request.headers.get("X-FV-Owner") !== "1") return json({ error: "Not allowed." }, 403);
+    let body = {};
+    try { body = await request.json(); } catch {}
+    const s = clean(body.settings);
+    const now = Date.now();
+    await env.DB.prepare(
+      "INSERT INTO poster_settings (id, json, updated_at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at"
+    ).bind(JSON.stringify(s), now).run();
+    memo = null;
+    return json({ ok: true, settings: s, saved: now });
+  }
+  return json({ error: "Not found" }, 404);
 }
 
 function toBase64(bytes) {
@@ -46,7 +129,7 @@ function esc(s) {
   return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 }
 
-/** {poster, backdrop, age, score, title} from TMDB (one or two calls). */
+/** {poster, backdrop, age, score, title, imdb, isTv} from TMDB (one or two calls). */
 async function lookup(env, params) {
   const key = String(env.TMDB_API_KEY || "").trim();
   if (!key) return null;
@@ -108,92 +191,218 @@ async function quality(imdb, isTv, ctx) {
   return out;
 }
 
-function scoreColor(s) {
-  if (s >= 7) return GREEN;
+const DARK = "#0B120A";
+
+function scoreColor(s, set) {
+  if (!set.trafficScore) return set.accent;
+  if (s >= 7) return set.accent;
   if (s >= 5.5) return "#F2C230";
   return "#FF5A4E";
 }
 
-function buildSvg({ landscape, dataUri, age, score, uhd, dolby }) {
+// A badge is {w, h, draw(x, y) -> svg}.
+function textBadge(label, u, set, kind) {
+  const fs = Math.round(28 * u), h = Math.round(48 * u);
+  const w = Math.round(label.length * fs * 0.66 + 28 * u);
+  const solid = set.style === "solid";
+  let fill, stroke, color;
+  if (kind === "age") { fill = solid ? set.accent : DARK; stroke = set.accent; color = solid ? DARK : "#FFFFFF"; }
+  else if (kind === "4k") { fill = solid ? set.accent : DARK; stroke = set.accent; color = solid ? DARK : set.accent; }
+  else { fill = solid ? "#FFFFFF" : DARK; stroke = "#FFFFFF"; color = solid ? DARK : "#FFFFFF"; }
+  const rx = Math.min(h / 2, Math.round(set.radius * u));
+  return {
+    w, h,
+    draw: (x, y) => `<g transform="translate(${x},${y})">
+<rect x="0" y="0" width="${w}" height="${h}" rx="${rx}" fill="${fill}" fill-opacity="0.9" stroke="${stroke}" stroke-width="${(3 * u).toFixed(1)}"/>
+<text x="${w / 2}" y="${Math.round(h * 0.7)}" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-weight="bold" font-size="${fs}" letter-spacing="${(0.6 * u).toFixed(1)}" fill="${color}">${esc(label)}</text>
+</g>`,
+  };
+}
+
+function scoreBadge(score, u, set) {
+  const txt = score.toFixed(1);
+  const c = scoreColor(score, set);
+  const h = Math.round(54 * u), fs = Math.round(32 * u), starW = Math.round(30 * u);
+  const w = Math.round(18 * u + starW + 10 * u + txt.length * fs * 0.6 + 18 * u);
+  const rx = Math.min(h / 2, Math.round(Math.max(set.radius, 1) * u * 2.7));
+  const cx = 18 * u + starW / 2, cy = h / 2, R = starW / 2, r = R * 0.45;
+  const pts = [];
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 === 0 ? R : r;
+    pts.push(`${(cx + rr * Math.cos(a)).toFixed(1)},${(cy + rr * Math.sin(a)).toFixed(1)}`);
+  }
+  const solid = set.style === "solid";
+  return {
+    w, h,
+    draw: (x, y) => `<g transform="translate(${x},${y})">
+<rect x="0" y="0" width="${w}" height="${h}" rx="${rx}" fill="${solid ? c : DARK}" fill-opacity="0.9" stroke="${c}" stroke-width="${(3 * u).toFixed(1)}"/>
+<polygon points="${pts.join(" ")}" fill="${solid ? DARK : c}"/>
+<text x="${Math.round(18 * u + starW + 10 * u)}" y="${Math.round(h * 0.7)}" font-family="Roboto, Arial, sans-serif" font-weight="bold" font-size="${fs}" fill="${solid ? DARK : "#FFFFFF"}">${txt}</text>
+</g>`,
+  };
+}
+
+export function buildSvg(set, { landscape, dataUri, age, score, uhd, dolby }) {
   const W = landscape ? 780 : 500, H = landscape ? 439 : 750;
-  const u = landscape ? 1 : 1.35; // badge scale (portrait tiles are small on screen)
-  const pad = Math.round(18 * u);
+  const u = (landscape ? 1 : 1.35) * set.size;
+  const pad = Math.round(18 * u), gap = Math.round(10 * u);
+  const sh = set.shade;
   const parts = [];
   parts.push(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`);
   parts.push(`<defs>
-<linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0.55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
-<linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.75"/></linearGradient>
+<linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="${Math.min(1, 0.55 * sh).toFixed(2)}"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
+<linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="${Math.min(1, 0.75 * sh).toFixed(2)}"/></linearGradient>
 </defs>`);
   parts.push(`<image x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice" xlink:href="${dataUri}" href="${dataUri}"/>`);
-  parts.push(`<rect x="0" y="0" width="${W}" height="${Math.round(H * 0.2)}" fill="url(#t)"/>`);
-  parts.push(`<rect x="0" y="${Math.round(H * 0.72)}" width="${W}" height="${H - Math.round(H * 0.72)}" fill="url(#b)"/>`);
 
-  if (age) {
-    const fs = Math.round(30 * u);
-    const tw = Math.round(age.length * fs * 0.64 + 30 * u);
-    const h = Math.round(48 * u);
-    parts.push(`<g transform="translate(${pad},${pad})">
-<rect x="0" y="0" width="${tw}" height="${h}" rx="${Math.round(10 * u)}" fill="#0B120A" fill-opacity="0.85" stroke="${GREEN}" stroke-width="${(3 * u).toFixed(1)}"/>
-<text x="${tw / 2}" y="${Math.round(h * 0.7)}" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-weight="bold" font-size="${fs}" fill="#FFFFFF">${esc(age)}</text>
-</g>`);
-  }
+  const corners = { "top-left": [], "top-right": [], "bottom-left": [], "bottom-right": [] };
+  if (set.showAge && age) corners[set.agePos].push(textBadge(age, u, set, "age"));
+  if (set.show4k && uhd && set.label4k) corners[set.qualityPos].push(textBadge(set.label4k, u, set, "4k"));
+  if (set.showDolby && dolby && set.labelDolby) corners[set.qualityPos].push(textBadge(set.labelDolby, u, set, "dolby"));
+  if (set.showScore && score != null) corners[set.scorePos].push(scoreBadge(score, u, set));
 
-  // Top right: 4K (green) and DOLBY (white outline), right-aligned.
-  {
-    const h = Math.round(48 * u), fs = Math.round(28 * u), gap = Math.round(10 * u);
-    let right = W - pad, top = pad;
-    const tags = [];
-    const k4 = { label: "4K", fill: GREEN, stroke: GREEN, color: "#0B120A" };
-    const dv = { label: "DOLBY", fill: "#0B120A", stroke: "#FFFFFF", color: "#FFFFFF" };
-    if (landscape) { if (dolby) tags.push(dv); if (uhd) tags.push(k4); } else { if (uhd) tags.push(k4); if (dolby) tags.push(dv); }
-    for (const t of tags) {
-      const tw = Math.round(t.label.length * fs * 0.68 + 28 * u);
-      const x = right - tw;
-      parts.push(`<g transform="translate(${x},${top})">
-<rect x="0" y="0" width="${tw}" height="${h}" rx="${Math.round(10 * u)}" fill="${t.fill}" fill-opacity="0.9" stroke="${t.stroke}" stroke-width="${(3 * u).toFixed(1)}"/>
-<text x="${tw / 2}" y="${Math.round(h * 0.7)}" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-weight="bold" font-size="${fs}" letter-spacing="${(1 * u).toFixed(1)}" fill="${t.color}">${t.label}</text>
-</g>`);
-      if (landscape) right = x - gap; else top += h + gap; // tall posters: stack DOLBY under 4K
+  if (sh > 0 && (corners["top-left"].length || corners["top-right"].length)) parts.push(`<rect x="0" y="0" width="${W}" height="${Math.round(H * 0.2)}" fill="url(#t)"/>`);
+  if (sh > 0 && (corners["bottom-left"].length || corners["bottom-right"].length)) parts.push(`<rect x="0" y="${Math.round(H * 0.72)}" width="${W}" height="${H - Math.round(H * 0.72)}" fill="url(#b)"/>`);
+
+  const bottomInset = set.strip ? Math.round(6 * u) : 0;
+  for (const [corner, list] of Object.entries(corners)) {
+    if (!list.length) continue;
+    const right = corner.endsWith("right"), bottom = corner.startsWith("bottom");
+    // A row on wide posters when it fits in 70% of the width, otherwise a column.
+    const rowW = list.reduce((a, b) => a + b.w, 0) + gap * (list.length - 1);
+    const asRow = landscape && rowW <= W * 0.7;
+    let x = right ? W - pad : pad;
+    let y = bottom ? H - pad - bottomInset : pad;
+    for (const b of list) {
+      const bx = right ? x - b.w : x;
+      const by = bottom ? y - b.h : y;
+      parts.push(b.draw(Math.round(bx), Math.round(by)));
+      if (asRow) x = right ? bx - gap : bx + b.w + gap;
+      else y = bottom ? by - gap : by + b.h + gap;
     }
   }
-
-  if (score != null) {
-    const txt = score.toFixed(1);
-    const c = scoreColor(score);
-    const h = Math.round(58 * u), fs = Math.round(36 * u);
-    const starW = Math.round(34 * u);
-    const tw = Math.round(starW + 20 * u + txt.length * fs * 0.6 + 22 * u);
-    const x = pad, y = H - pad - h;
-    const cx = Math.round(22 * u + starW / 2), cy = h / 2, R = starW / 2, r = R * 0.45;
-    const pts = [];
-    for (let i = 0; i < 10; i++) {
-      const a = -Math.PI / 2 + (i * Math.PI) / 5;
-      const rr = i % 2 === 0 ? R : r;
-      pts.push(`${(cx + rr * Math.cos(a)).toFixed(1)},${(cy + rr * Math.sin(a)).toFixed(1)}`);
-    }
-    parts.push(`<g transform="translate(${x},${y})">
-<rect x="0" y="0" width="${tw}" height="${h}" rx="${h / 2}" fill="#0B120A" fill-opacity="0.88" stroke="${c}" stroke-width="${(3 * u).toFixed(1)}"/>
-<polygon points="${pts.join(" ")}" fill="${c}"/>
-<text x="${Math.round(22 * u + starW + 12 * u)}" y="${Math.round(h * 0.69)}" font-family="Roboto, Arial, sans-serif" font-weight="bold" font-size="${fs}" fill="#FFFFFF">${txt}</text>
-</g>`);
-  }
-  parts.push(`<rect x="0" y="${H - Math.round(6 * u)}" width="${W}" height="${Math.round(6 * u)}" fill="${GREEN}"/>`);
+  if (set.strip) parts.push(`<rect x="0" y="${H - Math.round(6 * u)}" width="${W}" height="${Math.round(6 * u)}" fill="${set.accent}"/>`);
   parts.push(`</svg>`);
   return parts.join("\n");
 }
 
+const SAMPLE_ITEMS = [
+  ["tt1375666", "movie"], ["tt0903747", "series"], ["tt3121722", "series"], ["tt0063951", "series"],
+  ["tt0111161", "movie"], ["tt0944947", "series"], ["tt6718170", "movie"], ["tt0468569", "movie"],
+];
+
 function samplesPage() {
-  const items = [
-    ["tt0063951", "series"], ["tt3121722", "series"], ["tt0903747", "series"], ["tt0944947", "series"],
-    ["tt0111161", "movie"], ["tt1375666", "movie"], ["tt6718170", "movie"], ["tt0468569", "movie"],
-  ];
   const card = ([id, type]) => `<figure><img loading="lazy" src="/fvposter?imdb_id=${id}&stremio_id=${id}&type=${type}&shape=poster" alt=""></figure>`;
   const wide = ([id, type]) => `<figure class="w"><img loading="lazy" src="/fvposter?imdb_id=${id}&stremio_id=${id}&type=${type}&shape=landscape" alt=""></figure>`;
   return new Response(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Forbidden posters – samples</title>
 <style>body{margin:0;background:#0b0f0a;color:#e8f5e0;font:16px system-ui,sans-serif;padding:16px}h1{font-size:20px;color:#5FEA2B}
 .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}.g2{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;margin-top:24px}
 figure{margin:0}img{width:100%;border-radius:10px;display:block;background:#162016;aspect-ratio:2/3}.w img{aspect-ratio:16/9}</style></head>
-<body><h1>Forbidden Video posters (samples)</h1><p>Age rating top left, TMDB score bottom left.</p>
-<div class="g">${items.map(card).join("")}</div><div class="g2">${items.slice(0, 4).map(wide).join("")}</div></body></html>`,
+<body><h1>Forbidden Video posters (samples)</h1><p>Change the look at /owner/posters.</p>
+<div class="g">${SAMPLE_ITEMS.map(card).join("")}</div><div class="g2">${SAMPLE_ITEMS.slice(0, 4).map(wide).join("")}</div></body></html>`,
     { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+}
+
+function adminPage() {
+  const corner = (name) => `<select name="${name}"><option value="top-left">Top left</option><option value="top-right">Top right</option><option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option></select>`;
+  return new Response(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Poster designer – Forbidden Video</title>
+<style>
+:root{--a:#5FEA2B}*{box-sizing:border-box}body{margin:0;background:#0b0f0a;color:#e8f5e0;font:15px system-ui,sans-serif}
+header{padding:14px 16px;border-bottom:1px solid #1d2a1b;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+h1{font-size:18px;margin:0;color:var(--a)}a{color:var(--a)}
+.wrap{display:grid;grid-template-columns:minmax(280px,360px) 1fr;gap:20px;padding:16px}
+@media(max-width:800px){.wrap{grid-template-columns:1fr}.prev{order:-1}}
+fieldset{border:1px solid #1d2a1b;border-radius:12px;margin:0 0 14px;padding:10px 14px}legend{color:var(--a);font-weight:600;padding:0 6px}
+label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0}
+select,input[type=text]{background:#121a11;color:#e8f5e0;border:1px solid #2b3d28;border-radius:8px;padding:6px 8px;min-width:130px;font-size:15px}
+input[type=range]{width:150px;accent-color:var(--a)}input[type=checkbox]{width:22px;height:22px;accent-color:var(--a)}
+input[type=color]{width:48px;height:32px;border:none;background:none}
+.btns{display:flex;gap:8px;position:sticky;bottom:0;background:#0b0f0a;padding:10px 0;flex-wrap:wrap}
+button{border:0;border-radius:10px;padding:11px 14px;font-weight:700;cursor:pointer;font-size:15px}
+.save{background:var(--a);color:#0b120a;flex:1}.ghost{background:#1a2618;color:#e8f5e0}
+.g{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.g2{display:grid;grid-template-columns:1fr;gap:10px;margin-top:10px}
+@media(min-width:801px){.g{grid-template-columns:repeat(4,1fr)}.g2{grid-template-columns:repeat(2,1fr)}}
+img{width:100%;border-radius:10px;display:block;background:#162016;aspect-ratio:2/3}.w img{aspect-ratio:16/9}
+#msg{min-height:20px;color:var(--a)}.note{color:#9bb592;font-size:13px}
+</style></head><body>
+<header><h1>Poster designer</h1><span class="note">Changes preview live. Press Save to use them on every account.</span> <a href="/owner">← Owner page</a></header>
+<div class="wrap">
+<form id="f">
+<fieldset><legend>Look</legend>
+<label>Accent colour <input type="color" name="accent"></label>
+<label>Badge style <select name="style"><option value="outline">Outline</option><option value="solid">Solid</option></select></label>
+<label>Badge size <input type="range" name="size" min="0.6" max="1.8" step="0.05"></label>
+<label>Corner rounding <input type="range" name="radius" min="0" max="30" step="1"></label>
+<label>Dark fade behind badges <input type="range" name="shade" min="0" max="2" step="0.1"></label>
+<label>Accent line along the bottom <input type="checkbox" name="strip"></label>
+</fieldset>
+<fieldset><legend>Age rating</legend>
+<label>Show <input type="checkbox" name="showAge"></label>
+<label>Corner ${corner("agePos")}</label>
+</fieldset>
+<fieldset><legend>4K and Dolby</legend>
+<label>Show 4K <input type="checkbox" name="show4k"></label>
+<label>4K text <input type="text" name="label4k" maxlength="10"></label>
+<label>Show Dolby <input type="checkbox" name="showDolby"></label>
+<label>Dolby text <input type="text" name="labelDolby" maxlength="10"></label>
+<label>Corner ${corner("qualityPos")}</label>
+</fieldset>
+<fieldset><legend>Score</legend>
+<label>Show <input type="checkbox" name="showScore"></label>
+<label>Corner ${corner("scorePos")}</label>
+<label>Green / yellow / red star <input type="checkbox" name="trafficScore"></label>
+</fieldset>
+<div id="msg"></div>
+<div class="btns"><button type="button" class="ghost" id="reset">Default look</button><button type="button" class="ghost" id="undo">Undo</button><button type="button" class="save" id="save">Save</button></div>
+</form>
+<div class="prev"><div class="g" id="g"></div><div class="g2" id="g2"></div></div>
+</div>
+<script>
+const ITEMS = ${JSON.stringify(SAMPLE_ITEMS)};
+const f = document.getElementById("f"), msg = document.getElementById("msg");
+let saved = null, defaults = null, timer = null;
+function read() {
+  const s = {};
+  for (const el of f.elements) {
+    if (!el.name) continue;
+    if (el.type === "checkbox") s[el.name] = el.checked;
+    else if (el.type === "range") s[el.name] = Number(el.value);
+    else s[el.name] = el.value;
+  }
+  return s;
+}
+function fill(s) {
+  for (const el of f.elements) {
+    if (!el.name || !(el.name in s)) continue;
+    if (el.type === "checkbox") el.checked = !!s[el.name]; else el.value = s[el.name];
+  }
+  document.documentElement.style.setProperty("--a", s.accent);
+}
+function src(id, type, shape, s) {
+  return "/fvposter?imdb_id=" + id + "&stremio_id=" + id + "&type=" + type + "&shape=" + shape + "&preview=" + encodeURIComponent(JSON.stringify(s));
+}
+function render() {
+  const s = read();
+  document.documentElement.style.setProperty("--a", s.accent);
+  document.getElementById("g").innerHTML = ITEMS.slice(0, 4).map(([id, t]) => '<img src="' + src(id, t, "poster", s) + '">').join("");
+  document.getElementById("g2").innerHTML = ITEMS.slice(0, 2).map(([id, t]) => '<div class="w"><img src="' + src(id, t, "landscape", s) + '"></div>').join("");
+  msg.textContent = JSON.stringify(s) !== JSON.stringify(saved) ? "Not saved yet." : "";
+}
+f.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(render, 350); });
+document.getElementById("reset").onclick = () => { fill(defaults); render(); };
+document.getElementById("undo").onclick = () => { fill(saved); render(); };
+document.getElementById("save").onclick = async () => {
+  msg.textContent = "Saving…";
+  const r = await fetch("/owner/api/posters", { method: "POST", headers: { "Content-Type": "application/json", "X-FV-Owner": "1" }, body: JSON.stringify({ settings: read() }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { msg.textContent = j.error || "Could not save."; return; }
+  saved = j.settings; fill(saved); msg.textContent = "Saved. New posters use this look.";
+};
+(async () => {
+  const r = await fetch("/owner/api/posters");
+  if (r.status === 401) { location.href = "/owner"; return; }
+  const j = await r.json();
+  saved = j.settings; defaults = j.defaults; fill(saved); render();
+})();
+</script></body></html>`, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 }
