@@ -39,7 +39,7 @@ export async function handlePostersAddon(request, env, ctx, url) {
   const id = decodeURIComponent(m[2]);
   if (!/^(tt\d{3,10}|tmdb:\d{1,10})$/.test(id)) return out({ meta: null }, 300);
   const cache = caches.default;
-  const key = new Request(`https://forbiddentv.com/posters-meta-cache/v1/${type}/${id}`);
+  const key = new Request(`https://forbiddentv.com/posters-meta-cache/v2/${type}/${id}`);
   const hit = await cache.match(key);
   if (hit) return hit;
 
@@ -47,6 +47,8 @@ export async function handlePostersAddon(request, env, ctx, url) {
   if (id.startsWith("tt")) meta = await cinemeta(type, id).catch(() => null);
   if (!meta) meta = await tmdbMeta(env, type, id).catch(() => null);
   if (!meta) return out({ meta: null }, 300);
+  // Full cast with photos and TMDB ids (the apps open an actor's page from these).
+  await addCast(env, type, id, meta).catch(() => {});
   const res = out({ meta }, 3600);
   ctx.waitUntil(cache.put(key, new Response(JSON.stringify({ meta }), {
     headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": `public, max-age=${HOURS6}` },
@@ -161,4 +163,33 @@ async function searchCatalog(env, ctx, type, extraStr) {
     headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": `public, max-age=${HOURS6}` },
   })));
   return res;
+}
+
+/** Adds app_extras.cast (name, character, photo, tmdbId) for the whole cast, plus directors/writers. */
+async function addCast(env, type, id, meta) {
+  const kind = type === "movie" ? "movie" : "tv";
+  let tmdbId = id.startsWith("tmdb:") ? id.slice(5) : null;
+  if (!tmdbId) {
+    const f = await tmdb(env, `/find/${id}`, { external_source: "imdb_id" });
+    const hit = (kind === "movie" ? f.movie_results : f.tv_results)?.[0];
+    if (!hit) return;
+    tmdbId = hit.id;
+  }
+  // Shows: every season's cast (aggregate_credits), ordered by how many episodes they're in.
+  const credits = await tmdb(env, kind === "movie" ? `/movie/${tmdbId}/credits` : `/tv/${tmdbId}/aggregate_credits`);
+  const cast = (credits.cast || []).slice(0, 60).map((c) => ({
+    name: c.name,
+    character: c.character || (c.roles && c.roles[0] && c.roles[0].character) || undefined,
+    photo: c.profile_path ? IMG + "w185" + c.profile_path : undefined,
+    tmdbId: c.id,
+  })).filter((c) => c.name);
+  if (!cast.length) return;
+  const crew = credits.crew || [];
+  const jobs = (c) => [c.job, ...((c.jobs || []).map((j) => j.job))];
+  const person = (c) => ({ name: c.name, photo: c.profile_path ? IMG + "w185" + c.profile_path : undefined, tmdbId: c.id });
+  const uniq = (list) => list.filter((c, i) => list.findIndex((x) => x.tmdbId === c.tmdbId) === i);
+  const directors = uniq(crew.filter((c) => jobs(c).includes("Director")).map(person)).slice(0, 5);
+  const writers = uniq(crew.filter((c) => jobs(c).some((j) => ["Screenplay", "Writer", "Story", "Novel", "Characters", "Creator"].includes(j))).map(person)).slice(0, 6);
+  meta.app_extras = { ...(meta.app_extras || {}), cast, ...(directors.length ? { directors } : {}), ...(writers.length ? { writers } : {}) };
+  meta.cast = cast.map((c) => c.name);
 }
