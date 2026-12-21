@@ -62,7 +62,7 @@ class ServerCatalogViewModel @Inject constructor(
                 when {
                     siteNetwork -> siteNetworkPage(0)
                     collection != null -> serverCatalog.collectionRow(collection)
-                    connectionId != null && catalogId != null -> serverCatalog.row(connectionId, catalogId)
+                    connectionId != null && catalogId != null -> serverCatalog.row(connectionId, catalogId!!)
                     else -> null
                 }
             }
