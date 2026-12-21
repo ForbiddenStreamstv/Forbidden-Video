@@ -65,15 +65,25 @@ class ServerCatalogViewModel @Inject constructor(
 
     private suspend fun siteNetworkPage(skip: Int): CatalogRow? {
         val base = com.nuvio.tv.data.repository.KidsSiteCatalogs.siteCatalogsBaseUrl() ?: return null
-        val id = catalogId ?: return null
-        val name = NETWORK_NAMES[id.removePrefix("fvnet-")] ?: "Network"
+        val raw = catalogId ?: return null
+        // "fvnet-netflix-series" → the website's fv-netflix-series list; plain "fvnet-netflix" → both mixed.
+        val typed = Regex("^fvnet-([a-z]+)-(movie|series)$").find(raw)
+        val key = typed?.groupValues?.get(1) ?: raw.removePrefix("fvnet-")
+        val type = typed?.groupValues?.get(2) ?: "movie"
+        val id = if (typed != null) "fv-$key-$type" else raw
+        val network = NETWORK_NAMES[key] ?: "Network"
+        val name = when {
+            typed == null -> network
+            type == "series" -> "$network TV Shows"
+            else -> "$network Movies"
+        }
         val result = catalogRepository.getCatalog(
             addonBaseUrl = base,
             addonId = "com.forbiddenvideo.streaming",
             addonName = "Streaming Services",
             catalogId = id,
             catalogName = name,
-            type = "movie",
+            type = type,
             skip = skip,
             skipStep = 100,
             supportsSkip = true

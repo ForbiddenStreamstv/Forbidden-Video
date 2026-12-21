@@ -27,6 +27,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -288,14 +289,25 @@ private fun PlaybackNavHost(
                 }
             }
 
+            // Forbidden Video: a Popular Networks tile asks Movies or TV Shows, then opens that list.
+            var pickNetwork by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
+            pickNetwork?.let { network ->
+                NetworkPickerDialog(
+                    networkKey = network,
+                    onDismiss = { pickNetwork = null },
+                    onPick = { type ->
+                        pickNetwork = null
+                        navController.navigate(
+                            Screen.CatalogSeeAll.createRoute("fvnet-$network-$type", "com.forbiddenvideo.streaming", type)
+                        )
+                    }
+                )
+            }
+
             HomeScreen(
                 onNavigateToDetail = onNavigateToDetail@{ itemId, itemType, addonBaseUrl ->
-                    // Forbidden Video: a Popular Networks tile opens that network's page
-                    // (its movies and shows) from the website's catalogs.
                     if (itemId.startsWith("fvnet:")) {
-                        navController.navigate(
-                            Screen.CatalogSeeAll.createRoute("fvnet-${itemId.removePrefix("fvnet:")}", "com.forbiddenvideo.streaming", "movie")
-                        )
+                        pickNetwork = itemId.removePrefix("fvnet:")
                         return@onNavigateToDetail
                     }
                     val heroBackdrop = HeroBackdropState.consumeAndClear()

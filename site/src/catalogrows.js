@@ -6,7 +6,7 @@
 // manifest gains the owner's own rows; catalogs.js asks customSource() for their TMDB filters.
 
 const BUILTINS = [
-  ["fv-networks-movie", "movie", "Popular Networks"],
+  ["fv-networks-movie", "movie", "Popular Networks - Movies and TV Shows"],
   ["fv-week-movie", "movie", "Top 20 Movies This Week"], ["fv-week-series", "series", "Top 20 Shows This Week"],
   ...[["netflix", "Netflix"], ["netflixkids", "Netflix Kids"], ["max", "HBO Max"], ["disney", "Disney+"], ["prime", "Prime Video"],
     ["hulu", "Hulu"], ["paramount", "Paramount+"], ["appletv", "Apple TV+"], ["peacock", "Peacock"]]
@@ -115,7 +115,7 @@ export async function decorateManifest(env, manifest, entry) {
   const names = new Map(layout.rows.filter((r) => r.name && BUILTIN_IDS.has(r.id)).map((r) => [r.id, r.name]));
   for (const c of manifest.catalogs) if (names.has(c.id)) c.name = names.get(c.id);
   // Popular Networks row (logo tiles) and one page per network (its movies and shows together).
-  manifest.catalogs.push({ type: "movie", id: "fv-networks-movie", name: names.get("fv-networks-movie") || "Popular Networks", extra: [{ name: "skip" }], extraSupported: ["skip"] });
+  manifest.catalogs.push({ type: "movie", id: "fv-networks-movie", name: names.get("fv-networks-movie") || "Popular Networks - Movies and TV Shows", extra: [{ name: "skip" }], extraSupported: ["skip"] });
   for (const n of NETWORKS) manifest.catalogs.push({ type: "movie", id: `fvnet-${n.id}`, name: n.name, extra: [{ name: "skip" }], extraSupported: ["skip"] });
   for (const r of layout.rows) {
     if (BUILTIN_IDS.has(r.id) || !r.on) continue;
