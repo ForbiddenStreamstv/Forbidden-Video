@@ -14,17 +14,21 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @HiltViewModel
 class ServerCatalogViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    private val serverCatalog: ServerCatalog
+    private val serverCatalog: ServerCatalog,
+    private val catalogRepository: com.nuvio.tv.domain.repository.CatalogRepository
 ) : ViewModel() {
     private val collection = ServerItemRef.parse(savedStateHandle.get<String>("itemId"))
     private val connectionId = savedStateHandle.get<String>("addonId")?.let(ServerCatalog::connectionIdFromAddonId)
     private val catalogId = savedStateHandle.get<String>("catalogId")
+    // Forbidden Video: a Popular Networks page (website catalog fvnet-<service>: its movies and shows).
+    private val siteNetwork = catalogId?.startsWith("fvnet-") == true
     private val _row = MutableStateFlow<CatalogRow?>(null)
     private val _failed = MutableStateFlow(false)
     val row: StateFlow<CatalogRow?> = _row.asStateFlow()
@@ -34,6 +38,7 @@ class ServerCatalogViewModel @Inject constructor(
         viewModelScope.launch {
             _row.value = loadOrNull {
                 when {
+                    siteNetwork -> siteNetworkPage(0)
                     collection != null -> serverCatalog.collectionRow(collection)
                     connectionId != null && catalogId != null -> serverCatalog.row(connectionId, catalogId)
                     else -> null
@@ -48,12 +53,39 @@ class ServerCatalogViewModel @Inject constructor(
         if (current.isLoading || !current.hasMore) return
         _row.value = current.copy(isLoading = true)
         viewModelScope.launch {
-            val page = loadOrNull { serverCatalog.page(current, current.nextCatalogSkip()) }
+            val page = loadOrNull {
+                if (siteNetwork) siteNetworkPage(current.nextCatalogSkip()) else serverCatalog.page(current, current.nextCatalogSkip())
+            }
             _row.update { row ->
                 row ?: return@update null
                 page?.let(row::mergeCatalogPage)?.copy(isLoading = false) ?: row.copy(isLoading = false, hasMore = false)
             }
         }
+    }
+
+    private suspend fun siteNetworkPage(skip: Int): CatalogRow? {
+        val base = com.nuvio.tv.data.repository.KidsSiteCatalogs.siteCatalogsBaseUrl() ?: return null
+        val id = catalogId ?: return null
+        val name = NETWORK_NAMES[id.removePrefix("fvnet-")] ?: "Network"
+        val result = catalogRepository.getCatalog(
+            addonBaseUrl = base,
+            addonId = "com.forbiddenvideo.streaming",
+            addonName = "Streaming Services",
+            catalogId = id,
+            catalogName = name,
+            type = "movie",
+            skip = skip,
+            skipStep = 100,
+            supportsSkip = true
+        ).first { it !is com.nuvio.tv.core.network.NetworkResult.Loading }
+        return (result as? com.nuvio.tv.core.network.NetworkResult.Success)?.data
+    }
+
+    private companion object {
+        val NETWORK_NAMES = mapOf(
+            "netflix" to "Netflix", "prime" to "Prime Video", "appletv" to "Apple TV+", "disney" to "Disney+",
+            "hulu" to "Hulu", "max" to "HBO Max", "paramount" to "Paramount+", "peacock" to "Peacock"
+        )
     }
 
     private suspend fun loadOrNull(block: suspend () -> CatalogRow?): CatalogRow? =

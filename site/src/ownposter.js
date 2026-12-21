@@ -8,6 +8,7 @@
 // table poster_settings (one row, id 1). /fvposter-samples shows a page of examples.
 
 import { passed } from "./gate.js";
+import { NETWORKS, networkLogos } from "./catalogrows.js";
 
 const DAY = 86400;
 
@@ -62,6 +63,16 @@ export async function handleOwnPoster(request, env, ctx, url) {
   }
   const params = new URLSearchParams(url.search);
   params.delete("check");
+  // Popular Networks tiles (fvnet:<service>): the network's logo, not a poster.
+  const sid = params.get("stremio_id") || "";
+  if (sid.startsWith("fvnet:")) {
+    const n = NETWORKS.find((x) => x.id === sid.slice(6));
+    const logo = n ? (await networkLogos(env))[n.provider] : null;
+    if (!logo) return new Response("Not found", { status: 404 });
+    const r = await fetch(logo, { cf: { cacheTtl: DAY, cacheEverything: true } });
+    if (!r.ok) return new Response("Not found", { status: 404 });
+    return new Response(r.body, { headers: { "Content-Type": r.headers.get("content-type") || "image/jpeg", "Cache-Control": `public, max-age=${DAY}`, "Access-Control-Allow-Origin": "*" } });
+  }
   const previewRaw = params.get("preview");
   params.delete("preview");
   params.sort();

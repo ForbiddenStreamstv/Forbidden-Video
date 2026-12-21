@@ -289,7 +289,15 @@ private fun PlaybackNavHost(
             }
 
             HomeScreen(
-                onNavigateToDetail = { itemId, itemType, addonBaseUrl ->
+                onNavigateToDetail = onNavigateToDetail@{ itemId, itemType, addonBaseUrl ->
+                    // Forbidden Video: a Popular Networks tile opens that network's page
+                    // (its movies and shows) from the website's catalogs.
+                    if (itemId.startsWith("fvnet:")) {
+                        navController.navigate(
+                            Screen.CatalogSeeAll.createRoute("fvnet-${itemId.removePrefix("fvnet:")}", "com.forbiddenvideo.streaming", "movie")
+                        )
+                        return@onNavigateToDetail
+                    }
                     val heroBackdrop = HeroBackdropState.consumeAndClear()
                     navController.navigate(
                         Screen.Detail.createRoute(
@@ -1566,7 +1574,7 @@ private fun PlaybackNavHost(
             val addonId = backStackEntry.arguments?.getString("addonId") ?: ""
             val type = backStackEntry.arguments?.getString("type") ?: ""
             val fromSearch = backStackEntry.arguments?.getBoolean("fromSearch") ?: false
-            if (ServerCatalog.isServerAddonId(addonId) && !fromSearch) {
+            if ((ServerCatalog.isServerAddonId(addonId) || catalogId.startsWith("fvnet-")) && !fromSearch) {
                 ServerCatalogDestination(navController, backStackEntry)
                 return@composable
             }

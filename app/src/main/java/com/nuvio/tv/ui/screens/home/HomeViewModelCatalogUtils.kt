@@ -479,7 +479,7 @@ internal fun effectiveHeroKeys(addons: List<Addon>, selected: List<String>, kids
         .flatMap { addon ->
             addon.catalogs
                 .filter { (it.apiType == "movie" || it.apiType == "series") && !it.isSearchOnlyCatalog() }
-                .filter { if (kids) it.id.startsWith("fvk-popular-") else !it.id.startsWith("fvk-") && !it.id.startsWith("fv-week-") && !it.id.startsWith("fv-friends-") }
+                .filter { if (kids) it.id.startsWith("fvk-popular-") else !it.id.startsWith("fvk-") && !it.id.startsWith("fv-week-") && !it.id.startsWith("fv-friends-") && !it.id.startsWith("fv-networks-") && !it.id.startsWith("fvnet-") }
                 .map { catalog -> catalogRowLegacyKey(addon.id, catalog.apiType, catalog.id) }
         }
     return site.ifEmpty { selected }

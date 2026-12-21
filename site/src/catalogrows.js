@@ -6,6 +6,7 @@
 // manifest gains the owner's own rows; catalogs.js asks customSource() for their TMDB filters.
 
 const BUILTINS = [
+  ["fv-networks-movie", "movie", "Popular Networks"],
   ["fv-week-movie", "movie", "Top 20 Movies This Week"], ["fv-week-series", "series", "Top 20 Shows This Week"],
   ...[["netflix", "Netflix"], ["netflixkids", "Netflix Kids"], ["max", "HBO Max"], ["disney", "Disney+"], ["prime", "Prime Video"],
     ["hulu", "Hulu"], ["paramount", "Paramount+"], ["appletv", "Apple TV+"], ["peacock", "Peacock"]]
@@ -93,6 +94,8 @@ export async function loadLayout(env) {
     const row = await env.DB.prepare("SELECT json, updated_at FROM catalog_rows WHERE id = 1").first();
     if (row) { layout = cleanLayout(JSON.parse(row.json)); v = row.updated_at; }
   } catch {}
+  // Popular Networks (added Dec 21) goes first on lists saved before it existed.
+  if (!layout.rows.some((r) => r.id === "fv-networks-movie")) layout.rows.unshift({ id: "fv-networks-movie", type: "movie", on: true });
   memo = { at: Date.now(), layout, v };
   return memo;
 }
@@ -111,6 +114,9 @@ export async function decorateManifest(env, manifest, entry) {
   const { layout, v } = await loadLayout(env);
   const names = new Map(layout.rows.filter((r) => r.name && BUILTIN_IDS.has(r.id)).map((r) => [r.id, r.name]));
   for (const c of manifest.catalogs) if (names.has(c.id)) c.name = names.get(c.id);
+  // Popular Networks row (logo tiles) and one page per network (its movies and shows together).
+  manifest.catalogs.push({ type: "movie", id: "fv-networks-movie", name: names.get("fv-networks-movie") || "Popular Networks", extra: [{ name: "skip" }], extraSupported: ["skip"] });
+  for (const n of NETWORKS) manifest.catalogs.push({ type: "movie", id: `fvnet-${n.id}`, name: n.name, extra: [{ name: "skip" }], extraSupported: ["skip"] });
   for (const r of layout.rows) {
     if (BUILTIN_IDS.has(r.id) || !r.on) continue;
     manifest.catalogs.push(r.kind === "list" || r.kind === "trending"
@@ -562,4 +568,67 @@ window.addEventListener("beforeunload", function (e) { if (state && dirty()) { e
   builtins = j.builtins; genres = j.genres; saved = j.layout; state = JSON.parse(JSON.stringify(saved)); draw();
 })();
 </script></body></html>`, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+}
+
+// ---------------- Popular Networks ----------------
+// A Home row of streaming-service logos (fv-networks-movie). Each tile's id is fvnet:<service>; the
+// apps open the network's page (catalog fvnet-<service>) instead of a details page. That page lists
+// the service's movies and shows together, alternating, from the regular service lists.
+export const NETWORKS = [
+  { id: "netflix", name: "Netflix", provider: 8 },
+  { id: "prime", name: "Prime Video", provider: 9 },
+  { id: "appletv", name: "Apple TV+", provider: 350 },
+  { id: "disney", name: "Disney+", provider: 337 },
+  { id: "hulu", name: "Hulu", provider: 15 },
+  { id: "max", name: "HBO Max", provider: 1899 },
+  { id: "paramount", name: "Paramount+", provider: 2303 },
+  { id: "peacock", name: "Peacock", provider: 386 },
+];
+
+/** TMDB's logo for each network (the services' own app icons, as TMDB shows them). */
+export async function networkLogos(env) {
+  const out = {};
+  try {
+    const [m, t] = await Promise.all([tmdb(env, "/watch/providers/movie", { watch_region: "US" }), tmdb(env, "/watch/providers/tv", { watch_region: "US" })]);
+    for (const x of [...(m.results || []), ...(t.results || [])]) if (x.logo_path && !out[x.provider_id]) out[x.provider_id] = IMG + "w300" + x.logo_path;
+  } catch {}
+  return out;
+}
+
+function catJson(data, maxAge) {
+  return new Response(JSON.stringify(data), {
+    headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": `public, max-age=${maxAge}` },
+  });
+}
+
+/** Answers the networks row and the network pages; null for any other catalog. */
+export async function networkCatalog(env, ctx, path, handleCatalogs) {
+  let m = /^\/catalog\/movie\/fv-networks-movie(?:\/([^/]+))?\.json$/.exec(path);
+  if (m) {
+    const extra = new URLSearchParams(m[1] ? decodeURIComponent(m[1]) : "");
+    if ((parseInt(extra.get("skip") || "0", 10) || 0) > 0) return catJson({ metas: [] }, 3600);
+    const logos = await networkLogos(env);
+    return catJson({ metas: NETWORKS.map((n) => ({
+      id: `fvnet:${n.id}`, type: "movie", name: n.name, posterShape: "square",
+      poster: logos[n.provider], logo: logos[n.provider], description: `Movies and shows on ${n.name}`,
+    })) }, 3600);
+  }
+  m = /^\/catalog\/movie\/fvnet-([a-z]+)(?:\/([^/]+))?\.json$/.exec(path);
+  if (!m) return null;
+  const n = NETWORKS.find((x) => x.id === m[1]);
+  if (!n) return catJson({ metas: [] }, 3600);
+  const extra = new URLSearchParams(m[2] ? decodeURIComponent(m[2]) : "");
+  const skip = Math.max(0, parseInt(extra.get("skip") || "0", 10) || 0);
+  const half = Math.floor(skip / 2);
+  const load = async (type) => {
+    const u = new URL(`https://forbiddentv.com/catalogs/catalog/${type}/fv-${n.id}-${type}/skip=${half}.json`);
+    try { const r = await handleCatalogs(new Request(u), env, ctx, u); return (await r.json()).metas || []; } catch { return []; }
+  };
+  const [movies, shows] = await Promise.all([load("movie"), load("series")]);
+  const metas = [];
+  for (let i = 0; i < Math.max(movies.length, shows.length); i++) {
+    if (movies[i]) metas.push(movies[i]);
+    if (shows[i]) metas.push(shows[i]);
+  }
+  return catJson({ metas }, metas.length ? 900 : 120);
 }
