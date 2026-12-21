@@ -216,6 +216,27 @@ fun CatalogSeeAllScreen(
             )
         }
 
+        // Forbidden Video: Popular Networks page → switch between the network's Movies and TV Shows.
+        val networkType = serverCatalog?.networkType?.collectAsState()?.value
+        if (networkType != null) {
+            Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
+            Row(
+                modifier = Modifier.padding(horizontal = NuvioTheme.spacing.xxxl),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(NuvioTheme.spacing.md)
+            ) {
+                listOf("movie" to "Movies", "series" to "TV Shows").forEach { (type, label) ->
+                    val selected = type == networkType
+                    androidx.tv.material3.Button(
+                        onClick = { serverCatalog.switchNetworkType(type) },
+                        colors = androidx.tv.material3.ButtonDefaults.colors(
+                            containerColor = if (selected) NuvioTheme.colors.Primary else NuvioTheme.colors.BackgroundCard,
+                            contentColor = if (selected) NuvioTheme.colors.OnPrimary else NuvioTheme.colors.TextPrimary
+                        )
+                    ) { Text(label) }
+                }
+            }
+        }
+
         if (uiState.catalogAddonNameEnabled) {
             catalogRow?.addonName?.let { addonName ->
                 Text(

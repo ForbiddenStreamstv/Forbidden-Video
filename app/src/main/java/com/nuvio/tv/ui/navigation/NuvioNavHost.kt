@@ -289,25 +289,14 @@ private fun PlaybackNavHost(
                 }
             }
 
-            // Forbidden Video: a Popular Networks tile asks Movies or TV Shows, then opens that list.
-            var pickNetwork by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
-            pickNetwork?.let { network ->
-                NetworkPickerDialog(
-                    networkKey = network,
-                    onDismiss = { pickNetwork = null },
-                    onPick = { type ->
-                        pickNetwork = null
-                        navController.navigate(
-                            Screen.CatalogSeeAll.createRoute("fvnet-$network-$type", "com.forbiddenvideo.streaming", type)
-                        )
-                    }
-                )
-            }
-
             HomeScreen(
                 onNavigateToDetail = onNavigateToDetail@{ itemId, itemType, addonBaseUrl ->
+                    // Forbidden Video: a Popular Networks tile opens that network's Movies; the page
+                    // has a Movies / TV Shows switch under the title.
                     if (itemId.startsWith("fvnet:")) {
-                        pickNetwork = itemId.removePrefix("fvnet:")
+                        navController.navigate(
+                            Screen.CatalogSeeAll.createRoute("fvnet-${itemId.removePrefix("fvnet:")}-movie", "com.forbiddenvideo.streaming", "movie")
+                        )
                         return@onNavigateToDetail
                     }
                     val heroBackdrop = HeroBackdropState.consumeAndClear()

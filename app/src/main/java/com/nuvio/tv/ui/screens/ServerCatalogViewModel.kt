@@ -26,16 +26,38 @@ class ServerCatalogViewModel @Inject constructor(
 ) : ViewModel() {
     private val collection = ServerItemRef.parse(savedStateHandle.get<String>("itemId"))
     private val connectionId = savedStateHandle.get<String>("addonId")?.let(ServerCatalog::connectionIdFromAddonId)
-    private val catalogId = savedStateHandle.get<String>("catalogId")
-    // Forbidden Video: a Popular Networks page (website catalog fvnet-<service>: its movies and shows).
+    private var catalogId = savedStateHandle.get<String>("catalogId")
+    // Forbidden Video: a Popular Networks page (website catalog fvnet-<service>[-movie|-series]).
     private val siteNetwork = catalogId?.startsWith("fvnet-") == true
+    private val _networkType = MutableStateFlow(
+        catalogId?.let { Regex("^fvnet-[a-z]+-(movie|series)$").find(it)?.groupValues?.get(1) }
+    )
+    /** "movie" / "series" on a network page (Movies / TV Shows switch under the title); null elsewhere. */
+    val networkType: StateFlow<String?> = _networkType.asStateFlow()
+    private var loadJob: kotlinx.coroutines.Job? = null
+
+    fun switchNetworkType(type: String) {
+        val current = _networkType.value ?: return
+        if (type == current) return
+        val key = catalogId?.removePrefix("fvnet-")?.substringBeforeLast('-') ?: return
+        catalogId = "fvnet-$key-$type"
+        _networkType.value = type
+        _row.value = null
+        _failed.value = false
+        loadFirst()
+    }
     private val _row = MutableStateFlow<CatalogRow?>(null)
     private val _failed = MutableStateFlow(false)
     val row: StateFlow<CatalogRow?> = _row.asStateFlow()
     val failed: StateFlow<Boolean> = _failed.asStateFlow()
 
     init {
-        viewModelScope.launch {
+        loadFirst()
+    }
+
+    private fun loadFirst() {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             _row.value = loadOrNull {
                 when {
                     siteNetwork -> siteNetworkPage(0)
