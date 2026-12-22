@@ -226,18 +226,30 @@ fun CatalogSeeAllScreen(
             ) {
                 listOf("movie" to "Movies", "series" to "TV Shows").forEach { (type, label) ->
                     val selected = type == networkType
+                    val container = if (selected) NuvioTheme.colors.Primary else NuvioTheme.colors.BackgroundCard
+                    val content = if (selected) NuvioTheme.colors.OnPrimary else NuvioTheme.colors.TextPrimary
                     androidx.tv.material3.Button(
                         onClick = { serverCatalog.switchNetworkType(type) },
                         colors = androidx.tv.material3.ButtonDefaults.colors(
-                            containerColor = if (selected) NuvioTheme.colors.Primary else NuvioTheme.colors.BackgroundCard,
-                            contentColor = if (selected) NuvioTheme.colors.OnPrimary else NuvioTheme.colors.TextPrimary
-                        )
+                            containerColor = container,
+                            contentColor = content,
+                            focusedContainerColor = container,
+                            focusedContentColor = content
+                        ),
+                        // Highlighted: the slime-green outline used across the app.
+                        border = androidx.tv.material3.ButtonDefaults.border(
+                            focusedBorder = androidx.tv.material3.Border(
+                                border = androidx.compose.foundation.BorderStroke(3.dp, NuvioTheme.colors.FocusRing),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(50)
+                            )
+                        ),
+                        scale = androidx.tv.material3.ButtonDefaults.scale(focusedScale = 1f)
                     ) { Text(label) }
                 }
             }
         }
 
-        if (uiState.catalogAddonNameEnabled) {
+        if (uiState.catalogAddonNameEnabled && networkType == null) {
             catalogRow?.addonName?.let { addonName ->
                 Text(
                     modifier = Modifier.padding(horizontal = NuvioTheme.spacing.xxxl),
