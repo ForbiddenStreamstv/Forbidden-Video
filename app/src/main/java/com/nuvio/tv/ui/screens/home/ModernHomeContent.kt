@@ -501,7 +501,10 @@ fun ModernHomeContent(
 
         val hadActiveRow = focusHolder.activeRowKey != null
         val existingActive = focusHolder.activeRowKey?.let { rowByKey[it] }
-        val firstRow = carouselRows.list.firstOrNull()
+        // Forbidden Video: start on Continue Watching (or the first row under Popular Networks), not on the networks row.
+        val firstRow = carouselRows.list.firstOrNull { it.key == "continue_watching" && it.items.list.isNotEmpty() }
+            ?: carouselRows.list.firstOrNull { it.catalogId?.startsWith("fv-networks-") != true }
+            ?: carouselRows.list.firstOrNull()
 
         val resolvedActive = when {
             existingActive != null -> existingActive
