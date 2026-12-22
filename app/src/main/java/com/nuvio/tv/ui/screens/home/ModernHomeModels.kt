@@ -248,9 +248,10 @@ internal fun ModernCarouselItem.catalogCardMetrics(
             height = landscapeCardHeight
         )
 
+        // Forbidden Video: square tiles (Popular Networks logos) are smaller than posters so all fit on screen.
         PosterShape.SQUARE -> ModernCatalogCardMetrics(
-            width = portraitCardHeight,
-            height = portraitCardHeight
+            width = portraitCardWidth * 0.8f,
+            height = portraitCardWidth * 0.8f
         )
 
         PosterShape.POSTER -> ModernCatalogCardMetrics(

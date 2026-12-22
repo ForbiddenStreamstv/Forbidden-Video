@@ -42,7 +42,7 @@ internal fun buildModernHomePresentation(
     val strTypeMovie = localizedContext.getString(R.string.type_movie)
     val strTypeSeries = localizedContext.getString(R.string.type_series)
 
-    val rows = buildList {
+    var rows: List<HeroCarouselRow> = buildList {
         val activeCatalogKeys = LinkedHashSet<String>()
         val activeCollectionKeys = LinkedHashSet<String>()
         val catalogRowLimit = maxCatalogRows?.coerceAtLeast(0)
@@ -328,6 +328,13 @@ internal fun buildModernHomePresentation(
         cache.collectionRows.keys.retainAll(activeCollectionKeys)
     }
 
+    // Forbidden Video: Popular Networks sits at the top, above Continue Watching.
+    val networksIndex = rows.indexOfFirst { it.catalogId?.startsWith("fv-networks-") == true }
+    if (networksIndex > 0) {
+        val mutable = rows.toMutableList()
+        mutable.add(0, mutable.removeAt(networksIndex))
+        rows = mutable
+    }
     val lookups = buildCarouselRowLookups(rows)
     return ModernHomePresentationState(
         rows = rows.asStable(),

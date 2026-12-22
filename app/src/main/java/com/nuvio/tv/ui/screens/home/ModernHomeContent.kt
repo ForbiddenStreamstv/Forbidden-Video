@@ -725,7 +725,27 @@ fun ModernHomeContent(
             val posterCardCornerRadius = remember(uiState.posterCardCornerRadiusDp) { uiState.posterCardCornerRadiusDp.dp }
             val rowHorizontalPadding = 52.dp
 
-            val activeCarouselItemState = remember(carouselRows, rowByKey) {
+            // Forbidden Video: while a Popular Networks tile is highlighted, the hero turns into a moving
+            // showcase of featured movies and shows (like the phone), changing every few seconds.
+            val heroShowcaseItems = remember(uiState.heroItems, uiState.catalogRows) {
+                val baseRow = uiState.catalogRows.firstOrNull()
+                if (baseRow == null) emptyList()
+                else uiState.heroItems
+                    .ifEmpty { uiState.catalogRows.firstOrNull { !it.catalogId.startsWith("fv-networks-") }?.items.orEmpty() }
+                    .filter { !it.id.startsWith("fvnet:") && !it.background.isNullOrBlank() }
+                    .take(10)
+                    .map { buildCatalogItem(item = it, row = baseRow, useLandscapePosters = false, occurrence = 0) }
+            }
+            val heroShowcaseIds = remember(heroShowcaseItems) { heroShowcaseItems.mapNotNull { it.metaPreview?.id }.toSet() }
+            val heroShowcaseIndex = remember { mutableIntStateOf(0) }
+            LaunchedEffect(heroShowcaseItems) {
+                if (heroShowcaseItems.size < 2) return@LaunchedEffect
+                while (true) {
+                    kotlinx.coroutines.delay(7_000)
+                    heroShowcaseIndex.intValue = (heroShowcaseIndex.intValue + 1) % heroShowcaseItems.size
+                }
+            }
+            val activeCarouselItemState = remember(carouselRows, rowByKey, heroShowcaseItems) {
                 derivedStateOf {
                     val activeKey = activeRowKey.value
                     val row = if (activeKey == null) null
@@ -735,11 +755,16 @@ fun ModernHomeContent(
                     val clampedIdx = row?.let {
                         index.coerceIn(0, (it.items.size - 1).coerceAtLeast(0))
                     } ?: 0
-                    row?.items?.getOrNull(clampedIdx)
+                    val focused = row?.items?.getOrNull(clampedIdx)
+                    if (focused?.metaPreview?.id?.startsWith("fvnet:") == true && heroShowcaseItems.isNotEmpty()) {
+                        heroShowcaseItems[heroShowcaseIndex.intValue % heroShowcaseItems.size]
+                    } else {
+                        focused
+                    }
                 }
             }
 
-            val resolvedHeroState = remember(activeCarouselItemState, enrichedPreviews, enrichingItemId, heroItem, uiState.heroEnrichmentEnabled, uiState.homeImdbRatingsVisibility, failedEnrichmentIds) {
+            val resolvedHeroState = remember(activeCarouselItemState, enrichedPreviews, enrichingItemId, heroItem, uiState.heroEnrichmentEnabled, uiState.homeImdbRatingsVisibility, failedEnrichmentIds, heroShowcaseIds) {
                 derivedStateOf {
                     val activeCarouselItem = activeCarouselItemState.value
                     val activeItemId = activeCarouselItem?.metaPreview?.id
@@ -789,8 +814,9 @@ fun ModernHomeContent(
                     // Also treat as pending when activeCarouselItem is null (row not yet resolved).
                     val heroEnrichmentEnabled = uiState.heroEnrichmentEnabled
                     val enrichmentFailed = activeItemId != null && activeItemId in failedEnrichmentIds.value
+                    val isShowcaseItem = activeItemId != null && activeItemId in heroShowcaseIds && enrichingId != activeItemId
                     val effectiveEnrichmentActive = activeCarouselItem == null || enrichmentActive ||
-                        (enrichedHero == null && activeItemId != null && heroEnrichmentEnabled && !enrichmentFailed)
+                        (enrichedHero == null && activeItemId != null && heroEnrichmentEnabled && !enrichmentFailed && !isShowcaseItem)
                     
                     val activeRowKeyVal = activeRowKey.value
                     val activeRow = activeRowKeyVal?.let { rowByKey[it] }

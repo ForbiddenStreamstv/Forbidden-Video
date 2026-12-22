@@ -1008,6 +1008,8 @@ internal fun ModernRowSection(
                                 is ModernPayload.Catalog -> payload.focusKey
                                 is ModernPayload.CollectionFolder -> payload.focusKey
                             }
+                            // Forbidden Video: network logo tiles never grow when highlighted.
+                            val isNetworkTile = item.metaPreview?.id?.startsWith("fvnet:") == true
                             val isBackdropExpandedLambda = remember(
                                 effectiveExpandEnabled,
                                 isRowScrollingState,
@@ -1015,7 +1017,7 @@ internal fun ModernRowSection(
                                 expandedFocusKey
                             ) {
                                 {
-                                    effectiveExpandEnabled &&
+                                    !isNetworkTile && effectiveExpandEnabled &&
                                         (!isRowScrollingState.value || isExpansionScrollActive) &&
                                         expandedCatalogFocusKey.value == expandedFocusKey
                                 }
