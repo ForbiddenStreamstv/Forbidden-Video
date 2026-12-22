@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyListState
@@ -738,11 +740,15 @@ fun ModernHomeContent(
             }
             val heroShowcaseIds = remember(heroShowcaseItems) { heroShowcaseItems.mapNotNull { it.metaPreview?.id }.toSet() }
             val heroShowcaseIndex = remember { mutableIntStateOf(0) }
+            val heroDetailsButtonFocused = remember { mutableStateOf(false) }
             LaunchedEffect(heroShowcaseItems) {
                 if (heroShowcaseItems.size < 2) return@LaunchedEffect
                 while (true) {
                     kotlinx.coroutines.delay(7_000)
-                    heroShowcaseIndex.intValue = (heroShowcaseIndex.intValue + 1) % heroShowcaseItems.size
+                    // Hold still while the View Details button is highlighted.
+                    if (!heroDetailsButtonFocused.value) {
+                        heroShowcaseIndex.intValue = (heroShowcaseIndex.intValue + 1) % heroShowcaseItems.size
+                    }
                 }
             }
             val activeCarouselItemState = remember(carouselRows, rowByKey, heroShowcaseItems) {
@@ -1164,6 +1170,62 @@ fun ModernHomeContent(
                 descriptionAutoScrollEnabled = uiState.heroDescriptionAutoScrollEnabled,
                 modifier = heroMetadataModifier
             )
+
+            // Forbidden Video: with the showcase running (Popular Networks highlighted), show a View Details
+            // button (press Up to reach it) and the page dots, like the phone.
+            val networksRowFocused by remember(rowByKey) {
+                derivedStateOf {
+                    activeRowKey.value?.let { rowByKey[it] }?.catalogId?.startsWith("fv-networks-") == true
+                }
+            }
+            if ((networksRowFocused || heroDetailsButtonFocused.value) && heroShowcaseItems.isNotEmpty()) {
+                val current = heroShowcaseIndex.intValue % heroShowcaseItems.size
+                androidx.compose.foundation.layout.Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = NuvioTheme.spacing.xxxl, bottom = rowsViewportHeight + NuvioTheme.spacing.lg),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    androidx.tv.material3.Button(
+                        onClick = {
+                            heroShowcaseItems.getOrNull(current)?.metaPreview?.let { meta ->
+                                onNavigateToDetail(meta.id, meta.apiType, "")
+                            }
+                        },
+                        modifier = Modifier.onFocusChanged { heroDetailsButtonFocused.value = it.isFocused },
+                        shape = androidx.tv.material3.ButtonDefaults.shape(shape = androidx.compose.foundation.shape.RoundedCornerShape(50)),
+                        colors = androidx.tv.material3.ButtonDefaults.colors(
+                            containerColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f),
+                            contentColor = androidx.compose.ui.graphics.Color.Black,
+                            focusedContainerColor = androidx.compose.ui.graphics.Color.White,
+                            focusedContentColor = androidx.compose.ui.graphics.Color.Black
+                        )
+                    ) {
+                        Text(
+                            text = "View Details",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(horizontal = 18.dp)
+                        )
+                    }
+                    androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(14.dp))
+                    androidx.compose.foundation.layout.Row(
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        heroShowcaseItems.indices.forEach { i ->
+                            Box(
+                                modifier = Modifier
+                                    .height(8.dp)
+                                    .width(if (i == current) 26.dp else 8.dp)
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                                    .background(
+                                        androidx.compose.ui.graphics.Color.White.copy(alpha = if (i == current) 1f else 0.5f)
+                                    )
+                            )
+                        }
+                    }
+                }
+            }
 
             val latestOnFocusedRowKeyChanged by rememberUpdatedState(onFocusedRowKeyChanged)
             val onActiveRowKeyChangeLambda = remember {

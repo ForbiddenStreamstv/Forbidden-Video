@@ -821,7 +821,10 @@ internal fun ModernRowSection(
 
         val layoutDirection = LocalLayoutDirection.current
         val isRtl = layoutDirection == LayoutDirection.Rtl
-        val horizontalBringIntoViewSpec = remember(density, defaultBringIntoViewSpec, rowStartPadding, isRtl) {
+        // Forbidden Video: the Popular Networks row stays still while moving through it (it only scrolls
+        // if a tile is off screen), instead of pulling the highlighted tile to the start.
+        val isNetworksRow = row.catalogId?.startsWith("fv-networks-") == true
+        val horizontalBringIntoViewSpec = remember(density, defaultBringIntoViewSpec, rowStartPadding, isRtl, isNetworksRow) {
             val parentStartOffsetPx = with(density) { rowStartPadding.roundToPx() }
             @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
             object : BringIntoViewSpec {
@@ -834,6 +837,15 @@ internal fun ModernRowSection(
                     containerSize: Float
                 ): Float {
                     val childSize = abs(size)
+                    if (isNetworksRow) {
+                        val leading = offset
+                        val trailing = offset + size
+                        return when {
+                            leading >= 0f && trailing <= containerSize -> 0f
+                            leading < 0f -> leading - parentStartOffsetPx
+                            else -> trailing - containerSize + parentStartOffsetPx
+                        }
+                    }
                     if (isRtl) {
                         val childSmallerThanParent = childSize <= containerSize
                         val initialTarget = containerSize - parentStartOffsetPx.toFloat()
@@ -1103,7 +1115,11 @@ private fun ModernCarouselCard(
     onTrailerEnded: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val cardShape = remember(cardCornerRadius) { RoundedCornerShape(cardCornerRadius) }
+    // Forbidden Video: Popular Networks logos are round.
+    val isNetworkLogo = item.metaPreview?.id?.startsWith("fvnet:") == true
+    val cardShape = remember(cardCornerRadius, isNetworkLogo) {
+        if (isNetworkLogo) androidx.compose.foundation.shape.CircleShape else RoundedCornerShape(cardCornerRadius)
+    }
     val cardDepthStyle = LocalCardDepthStyle.current
     val context = LocalContext.current
     val density = LocalDensity.current
