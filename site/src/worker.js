@@ -92,7 +92,9 @@ async function register(request, env) {
   const password = String(body.password || "");
   if (!username) return json({ error: "Username must be 3–32 letters, numbers, dots, dashes or underscores." }, 400);
   if (password.length < 8) return json({ error: "Password must be at least 8 characters." }, 400);
-  const exists = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(username).first();
+  // Also not a profile's friends name (friend_handles).
+  const exists = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(username).first()
+    || await env.DB.prepare("SELECT fid FROM friend_handles WHERE handle = ?").bind(username).first().catch(() => null);
   if (exists) return json({ error: "That username is taken." }, 409);
   const salt = randomHex(16);
   const hash = await hashPassword(password, salt);

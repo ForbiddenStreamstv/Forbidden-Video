@@ -81,6 +81,10 @@ object Friends {
         val outgoing: List<String> = emptyList(),
         /** username -> the name you gave that friend (only you see it). */
         val nicknames: Map<String, String> = emptyMap(),
+        /** This profile's friends name (the account username on the main profile). */
+        val me: String = "",
+        /** A non-main profile that hasn't chosen its friends name yet. */
+        val needsName: Boolean = false,
     ) {
         fun displayName(username: String): String = nicknames[username] ?: username
     }
@@ -125,10 +129,23 @@ object Friends {
 
     fun isAvailable(context: Context): Boolean = isSignedIn(context) && !isKidsProfile(context)
 
+    /** Each adult profile has its own friends: every call says which profile is asking. */
+    fun activeProfileId(context: Context): Int = runCatching {
+        EntryPointAccessors.fromApplication(context.applicationContext, FriendsEntryPoint::class.java)
+            .profileManager().activeProfileId.value
+    }.getOrDefault(1)
+
+    fun isMainProfile(context: Context): Boolean = activeProfileId(context) <= 1
+
+    /** A non-main profile picks the name its friends add it by. */
+    suspend fun setHandle(context: Context, name: String): Result<String> =
+        call(context, "/api/friends/handle", JSONObject().put("name", name.trim())).map { it.optString("me") }
+
     private suspend fun call(context: Context, path: String, body: JSONObject?): Result<JSONObject> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val builder = Request.Builder().url("$site$path")
+                    .header("X-FV-Profile", activeProfileId(context).toString())
                 if (body != null) builder.post(body.toString().toRequestBody(JSON_TYPE)) else builder.get()
                 client(context).newCall(builder.build()).execute().use { response ->
                     val text = response.body?.string().orEmpty()
@@ -156,7 +173,11 @@ object Friends {
                 if (n.isNotBlank()) nick[o.optString("username")] = n
             }
         }
-        return Lists(names("friends"), names("incoming"), names("outgoing"), nick)
+        return Lists(
+            names("friends"), names("incoming"), names("outgoing"), nick,
+            me = optString("me"),
+            needsName = optBoolean("needsName", false),
+        )
     }
 
     suspend fun list(context: Context): Result<Lists> = call(context, "/api/friends", null).map { it.toLists() }

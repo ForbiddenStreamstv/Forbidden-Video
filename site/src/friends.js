@@ -1,5 +1,7 @@
 // Friends and recommendations between Forbidden Video accounts (Bearer token on every call).
-//   GET  /api/friends                         -> {friends:[{username}], incoming:[{username}], outgoing:[{username}]}
+//   GET  /api/friends                         -> {me, friends:[{username}], incoming:[{username}], outgoing:[{username}]}
+//   POST /api/friends/handle {name}           -> a non-main profile chooses its friends name (header X-FV-Profile: <profile id>)
+//   Every call: header X-FV-Profile picks the profile; each adult profile has its own friends (main profile = the account).
 //   POST /api/friends/request {username}      -> send a friend request (accepts theirs if they already asked you)
 //   POST /api/friends/respond {username, accept:true|false}
 //   POST /api/friends/remove  {username}      -> unfriend, or cancel/decline a request
@@ -19,13 +21,29 @@ const MAX_TO = 25;
 const DAILY_SENDS = 200;
 
 export async function handleFriends(request, env, url, authUser) {
-  const me = await authUser(request, env);
-  if (!me) return json({ error: "Please sign in again." }, 401);
+  const account = await authUser(request, env);
+  if (!account) return json({ error: "Please sign in again." }, 401);
   await ensureTables(env);
   const path = url.pathname;
   const body = request.method === "POST" ? await request.json().catch(() => ({})) : {};
+  // Each adult profile has its own friends. Profile 1 (main) is the account itself (its username);
+  // other profiles choose their own friends name (friend_handles, ids from 1,000,000,001 up).
+  const profileId = Math.max(1, parseInt(request.headers.get("X-FV-Profile") || "1", 10) || 1);
+  let me = { id: account.id, username: account.username };
+  if (profileId > 1) {
+    if (path === "/api/friends/handle" && request.method === "POST") return setHandle(env, account, profileId, body);
+    const h = await env.DB.prepare("SELECT fid, handle FROM friend_handles WHERE user_id = ? AND profile_id = ?").bind(account.id, profileId).first();
+    if (!h) {
+      if (path === "/api/friends" && request.method === "GET") return json({ needsName: true, friends: [], incoming: [], outgoing: [] });
+      if (request.method === "GET") return json({ items: [] });
+      return json({ error: "Choose your friends name first.", needsName: true }, 409);
+    }
+    me = { id: h.fid, username: h.handle };
+  } else if (path === "/api/friends/handle") {
+    return json({ error: "The main profile uses the account's username." }, 400);
+  }
 
-  if (path === "/api/friends" && request.method === "GET") return json(await listFriends(env, me.id));
+  if (path === "/api/friends" && request.method === "GET") return json({ me: me.username, ...(await listFriends(env, me.id)) });
   if (path === "/api/friends/request" && request.method === "POST") return sendRequest(env, me, body);
   if (path === "/api/friends/respond" && request.method === "POST") return respond(env, me, body);
   if (path === "/api/friends/remove" && request.method === "POST") return removeFriend(env, me, body);
@@ -58,6 +76,8 @@ async function ensureTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS recommendations (id INTEGER PRIMARY KEY AUTOINCREMENT, from_user INTEGER, to_user INTEGER, meta_id TEXT, type TEXT, name TEXT, poster TEXT, note TEXT, created_at INTEGER)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS recs_to ON recommendations (to_user, created_at)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS friend_nicknames (user_id INTEGER, friend_id INTEGER, nickname TEXT, PRIMARY KEY (user_id, friend_id))"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS friend_handles (fid INTEGER PRIMARY KEY, user_id INTEGER, profile_id INTEGER, handle TEXT UNIQUE, created_at INTEGER, UNIQUE (user_id, profile_id))"),
+    env.DB.prepare("CREATE VIEW IF NOT EXISTS friend_names AS SELECT id, username FROM users UNION ALL SELECT fid AS id, handle AS username FROM friend_handles"),
   ]);
 }
 
@@ -71,12 +91,29 @@ function pair(a, b) { return a < b ? [a, b] : [b, a]; }
 async function findUser(env, raw) {
   const username = cleanUsername(raw);
   if (!username) return null;
-  return env.DB.prepare("SELECT id, username FROM users WHERE username = ?").bind(username).first();
+  return env.DB.prepare("SELECT id, username FROM friend_names WHERE username = ?").bind(username).first();
+}
+
+async function setHandle(env, account, profileId, body) {
+  const handle = cleanUsername(body.name);
+  if (!handle) return json({ error: "Use 3–32 letters, numbers, dots, dashes or underscores." }, 400);
+  const mine = await env.DB.prepare("SELECT fid, handle FROM friend_handles WHERE user_id = ? AND profile_id = ?").bind(account.id, profileId).first();
+  if (mine && mine.handle === handle) return json({ ok: true, me: handle });
+  const taken = await env.DB.prepare("SELECT id FROM friend_names WHERE username = ?").bind(handle).first();
+  if (taken) return json({ error: "That name is taken. Try another one." }, 409);
+  if (mine) {
+    await env.DB.prepare("UPDATE friend_handles SET handle = ? WHERE fid = ?").bind(handle, mine.fid).run();
+  } else {
+    await env.DB.prepare(
+      "INSERT INTO friend_handles (fid, user_id, profile_id, handle, created_at) VALUES ((SELECT MAX(1000000000, COALESCE(MAX(fid), 0)) + 1 FROM friend_handles), ?, ?, ?, ?)"
+    ).bind(account.id, profileId, handle, Date.now()).run();
+  }
+  return json({ ok: true, me: handle });
 }
 
 async function listFriends(env, myId) {
   const rows = await env.DB.prepare(
-    "SELECT f.status, f.requested_by, u.username, n.nickname FROM friends f JOIN users u ON u.id = CASE WHEN f.user_a = ?1 THEN f.user_b ELSE f.user_a END " +
+    "SELECT f.status, f.requested_by, u.username, n.nickname FROM friends f JOIN friend_names u ON u.id = CASE WHEN f.user_a = ?1 THEN f.user_b ELSE f.user_a END " +
     "LEFT JOIN friend_nicknames n ON n.user_id = ?1 AND n.friend_id = u.id " +
     "WHERE f.user_a = ?1 OR f.user_b = ?1 ORDER BY lower(COALESCE(n.nickname, u.username))"
   ).bind(myId).all();
@@ -169,7 +206,7 @@ async function recommend(env, me, body) {
     .bind(me.id, Date.now() - 86400000).first();
   if ((sentToday?.n || 0) + names.length > DAILY_SENDS) return json({ error: "That's a lot of recommendations today. Try again tomorrow." }, 429);
 
-  const users = await env.DB.prepare(`SELECT id, username FROM users WHERE username IN (${names.map(() => "?").join(",")})`).bind(...names).all();
+  const users = await env.DB.prepare(`SELECT id, username FROM friend_names WHERE username IN (${names.map(() => "?").join(",")})`).bind(...names).all();
   const sent = [];
   const now = Date.now();
   const stmts = [];
@@ -195,7 +232,7 @@ async function recommend(env, me, body) {
 async function listRecs(env, me) {
   const rows = await env.DB.prepare(
     "SELECT r.id AS rid, u.username AS from_user, r.meta_id, r.type, r.name, r.poster, r.note, r.created_at, r.reaction FROM recommendations r " +
-    "JOIN users u ON u.id = r.from_user " +
+    "JOIN friend_names u ON u.id = r.from_user " +
     "JOIN friends f ON f.user_a = MIN(r.from_user, r.to_user) AND f.user_b = MAX(r.from_user, r.to_user) AND f.status = 'accepted' " +
     "WHERE r.to_user = ? AND r.created_at > ? ORDER BY r.created_at DESC LIMIT ?"
   ).bind(me.id, Date.now() - REC_DAYS * 86400000, KEEP_RECS).all();
@@ -210,7 +247,7 @@ async function listRecs(env, me) {
 async function listSent(env, me) {
   const rows = await env.DB.prepare(
     "SELECT r.id AS rid, u.username AS to_user, r.meta_id, r.type, r.name, r.poster, r.note, r.created_at, r.reaction FROM recommendations r " +
-    "JOIN users u ON u.id = r.to_user " +
+    "JOIN friend_names u ON u.id = r.to_user " +
     "JOIN friends f ON f.user_a = MIN(r.from_user, r.to_user) AND f.user_b = MAX(r.from_user, r.to_user) AND f.status = 'accepted' " +
     "WHERE r.from_user = ? AND r.created_at > ? ORDER BY r.created_at DESC LIMIT 300"
   ).bind(me.id, Date.now() - REC_DAYS * 86400000).all();

@@ -39,6 +39,7 @@ private sealed interface FriendAction {
     data class Outgoing(val name: String) : FriendAction
     data class Friend(val name: String) : FriendAction
     data class Rename(val name: String) : FriendAction
+    data object ChooseName : FriendAction
 }
 
 /** Forbidden Video: Settings → Friends (add by username, answer requests, remove friends). */
@@ -85,7 +86,19 @@ internal fun FriendsSettingsContent(
             title = "Friends",
             subtitle = "Add friends by their Forbidden Video username. Movies and shows your friends send you show up under their name on the Friends page.",
         )
-        SettingsGroupCard {
+        // Forbidden Video: each adult profile has its own friends. A non-main profile first chooses
+        // the name its friends add it by.
+        if (current.needsName) {
+            SettingsGroupCard {
+                SettingsActionRow(
+                    title = "Choose your friends name",
+                    subtitle = message ?: "This profile has its own friends. Pick the name friends add you by.",
+                    onClick = { action = FriendAction.ChooseName },
+                    leadingIcon = Icons.Default.Person,
+                    modifier = firstModifier,
+                )
+            }
+        } else SettingsGroupCard {
             SettingsActionRow(
                 title = "Add a friend",
                 subtitle = message ?: "Send a friend request by username",
@@ -93,6 +106,15 @@ internal fun FriendsSettingsContent(
                 leadingIcon = Icons.Default.PersonAdd,
                 modifier = firstModifier,
             )
+            if (current.me.isNotBlank()) {
+                val main = Friends.isMainProfile(context)
+                SettingsActionRow(
+                    title = "Your friends name: ${current.me}",
+                    subtitle = if (main) "Friends add this profile by your account username" else "Friends add this profile by this name. Select to change it.",
+                    onClick = { if (!main) action = FriendAction.ChooseName },
+                    leadingIcon = Icons.Default.Person,
+                )
+            }
         }
         if (lists == null) {
             Text("Loading…", color = NuvioTheme.colors.TextSecondary)
@@ -211,6 +233,24 @@ internal fun FriendsSettingsContent(
             ),
             onDismiss = { action = null },
         )
+        FriendAction.ChooseName -> ChooseNameDialog(
+            current = current.me.takeIf { !current.needsName }.orEmpty(),
+            busy = busy,
+            onDismiss = { action = null },
+            onSave = { name ->
+                busy = true
+                scope.launch {
+                    Friends.setHandle(context, name)
+                        .onSuccess {
+                            message = "Your friends name is $it"
+                            action = null
+                            Friends.list(context).onSuccess { l -> lists = l }
+                        }
+                        .onFailure { message = it.message; action = null }
+                    busy = false
+                }
+            },
+        )
         is FriendAction.Rename -> RenameFriendDialog(
             username = a.name,
             current = current.nicknames[a.name].orEmpty(),
@@ -237,6 +277,36 @@ private fun AddFriendDialog(busy: Boolean, onDismiss: () -> Unit, onSend: (Strin
         Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
             Button(onClick = { if (username.isNotBlank() && !busy) onSend(username) }, enabled = username.isNotBlank() && !busy) {
                 Text(if (busy) "Sending…" else "Send request")
+            }
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.colors(containerColor = NuvioTheme.colors.BackgroundCard, contentColor = NuvioTheme.colors.TextPrimary),
+            ) { Text("Cancel") }
+        }
+    }
+}
+
+@Composable
+private fun ChooseNameDialog(current: String, busy: Boolean, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by remember { mutableStateOf(current) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocusAfterFrames() }
+    NuvioDialog(
+        onDismiss = onDismiss,
+        title = "Your friends name",
+        subtitle = "Friends add this profile by this name. 3–32 letters, numbers, dots, dashes or underscores.",
+        width = 520.dp,
+    ) {
+        InputField(
+            value = name,
+            onValueChange = { name = it.take(32) },
+            placeholder = "Name",
+            onImeAction = { if (name.isNotBlank() && !busy) onSave(name) },
+            modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+            Button(onClick = { if (name.isNotBlank() && !busy) onSave(name) }, enabled = name.isNotBlank() && !busy) {
+                Text(if (busy) "Saving…" else "Save")
             }
             Button(
                 onClick = onDismiss,

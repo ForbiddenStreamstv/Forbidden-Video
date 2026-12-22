@@ -25,6 +25,9 @@ import androidx.tv.material3.Text
 object FriendsBadge {
     private const val PREFS = "forbidden_friends"
     private const val KEY_LAST_SEEN = "recs_seen_at"
+    // Each adult profile has its own friends, so its own "seen" time (main profile keeps the old key).
+    private fun seenKey(context: Context): String =
+        Friends.activeProfileId(context).let { if (it <= 1) KEY_LAST_SEEN else "${KEY_LAST_SEEN}_p$it" }
 
     var count by mutableIntStateOf(0)
         private set
@@ -34,7 +37,7 @@ object FriendsBadge {
     suspend fun refresh(context: Context) {
         if (!Friends.isAvailable(context)) { count = 0; return }
         val recs = Friends.recommendations(context).getOrNull() ?: return
-        val seenAt = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_LAST_SEEN, 0L)
+        val seenAt = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(seenKey(context), 0L)
         latestAt = recs.maxOfOrNull { it.at } ?: 0L
         count = recs.count { it.at > seenAt }
     }
@@ -42,7 +45,7 @@ object FriendsBadge {
     /** The Friends page was opened: everything there now counts as seen. */
     fun markSeen(context: Context) {
         val now = maxOf(System.currentTimeMillis(), latestAt)
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_LAST_SEEN, now).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(seenKey(context), now).apply()
         count = 0
     }
 }

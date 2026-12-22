@@ -126,12 +126,14 @@ fun FriendRequestPopup(profileKey: Any?, enabled: Boolean, onOpenFriends: () -> 
 
 private const val PREFS = "forbidden_friends"
 private const val KEY_SEEN = "seen_requests"
+private fun seenRequestsKey(context: Context): String =
+    com.nuvio.tv.core.friends.Friends.activeProfileId(context).let { if (it <= 1) KEY_SEEN else "${KEY_SEEN}_p$it" }
 
 private fun seenRequests(context: Context): Set<String> =
-    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(KEY_SEEN, emptySet()).orEmpty()
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(seenRequestsKey(context), emptySet()).orEmpty()
 
 private fun markSeen(context: Context, name: String) {
     val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    val next = (prefs.getStringSet(KEY_SEEN, emptySet()).orEmpty() + name).toList().takeLast(300).toSet()
-    prefs.edit().putStringSet(KEY_SEEN, next).apply()
+    val next = (prefs.getStringSet(seenRequestsKey(context), emptySet()).orEmpty() + name).toList().takeLast(300).toSet()
+    prefs.edit().putStringSet(seenRequestsKey(context), next).apply()
 }
