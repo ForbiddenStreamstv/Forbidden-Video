@@ -56,9 +56,13 @@ internal fun FriendsSettingsContent(
     var busy by remember { mutableStateOf(false) }
 
     var recs by remember { mutableStateOf<List<Friends.Rec>>(emptyList()) }
+    var sentRecs by remember { mutableStateOf<List<Friends.Rec>>(emptyList()) }
     LaunchedEffect(Unit) {
         Friends.list(context).onSuccess { lists = it }.onFailure { message = it.message; lists = Friends.Lists() }
-        if (onOpenTitle != null) Friends.recommendations(context).onSuccess { recs = it }
+        if (onOpenTitle != null) {
+            Friends.recommendations(context).onSuccess { recs = it }
+            Friends.sent(context).onSuccess { sentRecs = it }
+        }
     }
 
     fun run(block: suspend () -> Result<Friends.Lists>, done: String? = null) {
@@ -124,13 +128,27 @@ internal fun FriendsSettingsContent(
                         leadingIcon = Icons.Default.Person,
                     )
                     if (onOpenTitle != null) {
-                        FriendRecommendationRows(fromFriend, onOpenTitle) { rec ->
-                            scope.launch {
-                                Friends.dismiss(context, rec.rid)
-                                    .onSuccess { recs = recs.filter { it.rid != rec.rid } }
-                                    .onFailure { message = it.message }
-                            }
-                        }
+                        FriendRecommendationRows(
+                            recs = fromFriend,
+                            onOpenTitle = onOpenTitle,
+                            onRemove = { rec ->
+                                scope.launch {
+                                    Friends.dismiss(context, rec.rid)
+                                        .onSuccess { recs = recs.filter { it.rid != rec.rid } }
+                                        .onFailure { message = it.message }
+                                }
+                            },
+                            onReact = { rec, reaction ->
+                                recs = recs.map { if (it.rid == rec.rid) it.copy(reaction = reaction) else it }
+                                scope.launch {
+                                    Friends.react(context, rec.rid, reaction).onFailure { message = it.message }
+                                }
+                            },
+                        )
+                        SentToFriendRow(
+                            sent = sentRecs.filter { it.to.equals(name, ignoreCase = true) },
+                            onOpenTitle = onOpenTitle,
+                        )
                     }
                 }
             }

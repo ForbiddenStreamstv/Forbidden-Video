@@ -34,26 +34,42 @@ object Friends {
         val poster: String?,
         val note: String?,
         val at: Long = 0L,
+        /** Thumbs on it: 1 = liked, -1 = disliked, 0 = none yet. Friends see the thumbs you give. */
+        val reaction: Int = 0,
+        /** For titles you sent: who you sent it to (username). */
+        val to: String = "",
     )
 
-    suspend fun recommendations(context: Context): Result<List<Rec>> =
-        call(context, "/api/recommendations", null).map { json ->
-            val arr = json.optJSONArray("items") ?: JSONArray()
-            (0 until arr.length()).mapNotNull { i ->
-                val o = arr.optJSONObject(i) ?: return@mapNotNull null
-                val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                Rec(
-                    rid = o.optLong("rid", 0L),
-                    from = o.optString("from"),
-                    id = id,
-                    type = o.optString("type").ifBlank { "movie" },
-                    name = o.optString("name"),
-                    poster = o.optString("poster").takeIf { it.startsWith("http") },
-                    note = o.optString("note").takeIf { it.isNotBlank() },
-                    at = o.optLong("at", 0L),
-                )
-            }
+    private fun parseRecs(json: JSONObject): List<Rec> {
+        val arr = json.optJSONArray("items") ?: JSONArray()
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            Rec(
+                rid = o.optLong("rid", 0L),
+                from = o.optString("from"),
+                id = id,
+                type = o.optString("type").ifBlank { "movie" },
+                name = o.optString("name"),
+                poster = o.optString("poster").takeIf { it.startsWith("http") },
+                note = o.optString("note").takeIf { it.isNotBlank() },
+                at = o.optLong("at", 0L),
+                reaction = o.optInt("reaction", 0).coerceIn(-1, 1),
+                to = o.optString("to"),
+            )
         }
+    }
+
+    /** What you sent to friends, with the thumbs they gave. */
+    suspend fun sent(context: Context): Result<List<Rec>> =
+        call(context, "/api/recommendations/sent", null).map { parseRecs(it) }
+
+    /** Give a recommendation you got a thumbs up (1), thumbs down (-1) or clear it (0). */
+    suspend fun react(context: Context, rid: Long, reaction: Int): Result<Unit> =
+        call(context, "/api/recommendations/react", JSONObject().put("rid", rid).put("reaction", reaction)).map { }
+
+    suspend fun recommendations(context: Context): Result<List<Rec>> =
+        call(context, "/api/recommendations", null).map { parseRecs(it) }
 
     /** Take one recommendation off your Friends page. */
     suspend fun dismiss(context: Context, rid: Long): Result<Unit> =

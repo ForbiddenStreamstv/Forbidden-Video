@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +45,7 @@ internal fun FriendRecommendationRows(
     recs: List<Friends.Rec>,
     onOpenTitle: (id: String, type: String) -> Unit,
     onRemove: (Friends.Rec) -> Unit = {},
+    onReact: (Friends.Rec, Int) -> Unit = { _, _ -> },
 ) {
     val movies = recs.filter { it.type != "series" }
     val shows = recs.filter { it.type == "series" }
@@ -57,9 +59,48 @@ internal fun FriendRecommendationRows(
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (movies.isNotEmpty()) RecRow("Movies", movies, onOpenTitle, onRemove)
-        if (shows.isNotEmpty()) RecRow("TV Shows", shows, onOpenTitle, onRemove)
+        if (movies.isNotEmpty()) RecRow("Movies", movies, onOpenTitle, onRemove, onReact)
+        if (shows.isNotEmpty()) RecRow("TV Shows", shows, onOpenTitle, onRemove, onReact)
     }
+}
+
+/**
+ * Forbidden Video: what you sent this friend, each with the thumbs they gave it
+ * (thumbs up / thumbs down / "No answer yet"). Select one to open it.
+ */
+@Composable
+internal fun SentToFriendRow(
+    sent: List<Friends.Rec>,
+    onOpenTitle: (id: String, type: String) -> Unit,
+) {
+    if (sent.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            "You sent (${sent.size})",
+            style = MaterialTheme.typography.titleSmall,
+            color = NuvioTheme.colors.TextSecondary,
+            modifier = Modifier.padding(start = 8.dp),
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+        ) {
+            items(sent, key = { "sent" + it.rid }) { rec ->
+                RecPoster(rec, showReactionCaption = true) { onOpenTitle(rec.id, rec.type) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReactionIcon(reaction: Int, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 18.dp) {
+    androidx.tv.material3.Icon(
+        imageVector = if (reaction > 0) androidx.compose.material.icons.Icons.Filled.ThumbUp
+        else androidx.compose.material.icons.Icons.Filled.ThumbDown,
+        contentDescription = if (reaction > 0) "Liked" else "Disliked",
+        tint = if (reaction > 0) Color(0xFF8BFF4A) else Color(0xFFFF6B6B),
+        modifier = modifier.size(size),
+    )
 }
 
 @Composable
@@ -68,6 +109,7 @@ private fun RecRow(
     items: List<Friends.Rec>,
     onOpenTitle: (String, String) -> Unit,
     onRemove: (Friends.Rec) -> Unit,
+    onReact: (Friends.Rec, Int) -> Unit,
 ) {
     var removeTarget by remember { mutableStateOf<Friends.Rec?>(null) }
     removeTarget?.let { rec ->
@@ -85,6 +127,37 @@ private fun RecRow(
                 onClick = { removeTarget = null; onOpenTitle(rec.id, rec.type) },
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
             ) { Text("Play") }
+            // Thumbs up / thumbs down: your friend sees which one you picked. Picking it again clears it.
+            androidx.compose.foundation.layout.Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                listOf(1 to "Like", -1 to "Dislike").forEach { (value, label) ->
+                    val picked = rec.reaction == value
+                    androidx.tv.material3.Button(
+                        onClick = {
+                            val next = if (picked) 0 else value
+                            onReact(rec, next)
+                            removeTarget = rec.copy(reaction = next)
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = androidx.tv.material3.ButtonDefaults.colors(
+                            containerColor = if (picked) Color(0xFF8BFF4A).copy(alpha = 0.22f) else NuvioTheme.colors.BackgroundCard,
+                            contentColor = NuvioTheme.colors.TextPrimary,
+                        ),
+                        border = androidx.tv.material3.ButtonDefaults.border(
+                            focusedBorder = androidx.tv.material3.Border(
+                                border = androidx.compose.foundation.BorderStroke(3.dp, Color(0xFF8BFF4A)),
+                                shape = RoundedCornerShape(50),
+                            ),
+                        ),
+                    ) {
+                        ReactionIcon(value)
+                        androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+                        Text(if (picked) "$label ✓" else label)
+                    }
+                }
+            }
             androidx.tv.material3.Button(
                 onClick = { onRemove(rec); removeTarget = null },
                 modifier = Modifier.fillMaxWidth(),
@@ -116,7 +189,7 @@ private fun RecRow(
         ) {
             items(items, key = { it.type + it.id }) { rec ->
                 // Forbidden Video: tap -> pop-up with Play / Delete (no hold menu).
-                RecPoster(rec) { removeTarget = rec }
+                RecPoster(rec) { removeTarget = items.firstOrNull { it.rid == rec.rid } ?: rec }
             }
         }
     }
@@ -124,7 +197,7 @@ private fun RecRow(
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun RecPoster(rec: Friends.Rec, onClick: () -> Unit) {
+private fun RecPoster(rec: Friends.Rec, showReactionCaption: Boolean = false, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier.width(120.dp),
@@ -163,6 +236,17 @@ private fun RecPoster(rec: Friends.Rec, onClick: () -> Unit) {
                         modifier = Modifier.align(Alignment.Center).padding(8.dp),
                     )
                 }
+                if (rec.reaction != 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .size(30.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(Color.Black.copy(alpha = 0.75f)),
+                        contentAlignment = Alignment.Center,
+                    ) { ReactionIcon(rec.reaction) }
+                }
             }
         }
         Text(
@@ -174,6 +258,24 @@ private fun RecPoster(rec: Friends.Rec, onClick: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
             color = if (focused) Color.White else NuvioTheme.colors.TextSecondary,
         )
+        if (showReactionCaption) {
+            Text(
+                when {
+                    rec.reaction > 0 -> "Liked"
+                    rec.reaction < 0 -> "Disliked"
+                    else -> "No answer yet"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+                color = when {
+                    rec.reaction > 0 -> Color(0xFF8BFF4A)
+                    rec.reaction < 0 -> Color(0xFFFF6B6B)
+                    else -> NuvioTheme.colors.TextSecondary
+                },
+            )
+        }
         if (focused && rec.note != null) {
             Text(
                 "“${rec.note}”",

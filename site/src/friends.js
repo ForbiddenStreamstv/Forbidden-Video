@@ -6,6 +6,9 @@
 //   POST /api/recommend {to:[username], id, type, name, poster?, note?}
 //   GET  /api/recommendations                 -> {items:[{rid, from, id, type, name, poster, note, at}]} newest first
 //   POST /api/recommendations/dismiss {rid}   -> hide one from your list
+//   POST /api/recommendations/react {rid, reaction: 1|-1|0} -> thumbs up / thumbs down / clear on one you got
+//   GET  /api/recommendations/sent            -> {items:[{rid, to, id, type, name, poster, note, at, reaction}]}
+//        what you sent, with your friends' thumbs (reaction 1 = liked, -1 = disliked, 0 = not yet)
 // Only accepted friends can recommend to each other. A pair is stored once, smaller user id first.
 
 const MAX_FRIENDS = 200;
@@ -29,6 +32,17 @@ export async function handleFriends(request, env, url, authUser) {
   if (path === "/api/friends/nickname" && request.method === "POST") return setNickname(env, me, body);
   if (path === "/api/recommend" && request.method === "POST") return recommend(env, me, body);
   if (path === "/api/recommendations" && request.method === "GET") return listRecs(env, me);
+  if (path === "/api/recommendations/sent" && request.method === "GET") return listSent(env, me);
+  if (path === "/api/recommendations/react" && request.method === "POST") {
+    const rid = parseInt(body.rid, 10);
+    const r = Number(body.reaction);
+    const reaction = r > 0 ? 1 : r < 0 ? -1 : 0;
+    if (rid > 0) {
+      await env.DB.prepare("UPDATE recommendations SET reaction = ?, reacted_at = ? WHERE id = ? AND to_user = ?")
+        .bind(reaction, Date.now(), rid, me.id).run();
+    }
+    return json({ ok: true, reaction });
+  }
   if (path === "/api/recommendations/dismiss" && request.method === "POST") {
     const rid = parseInt(body.rid, 10);
     if (rid > 0) await env.DB.prepare("DELETE FROM recommendations WHERE id = ? AND to_user = ?").bind(rid, me.id).run();
@@ -180,7 +194,7 @@ async function recommend(env, me, body) {
 
 async function listRecs(env, me) {
   const rows = await env.DB.prepare(
-    "SELECT r.id AS rid, u.username AS from_user, r.meta_id, r.type, r.name, r.poster, r.note, r.created_at FROM recommendations r " +
+    "SELECT r.id AS rid, u.username AS from_user, r.meta_id, r.type, r.name, r.poster, r.note, r.created_at, r.reaction FROM recommendations r " +
     "JOIN users u ON u.id = r.from_user " +
     "JOIN friends f ON f.user_a = MIN(r.from_user, r.to_user) AND f.user_b = MAX(r.from_user, r.to_user) AND f.status = 'accepted' " +
     "WHERE r.to_user = ? AND r.created_at > ? ORDER BY r.created_at DESC LIMIT ?"
@@ -188,7 +202,22 @@ async function listRecs(env, me) {
   return json({
     items: (rows.results || []).map((r) => ({
       rid: r.rid, from: r.from_user, id: r.meta_id, type: r.type, name: r.name,
-      poster: r.poster || undefined, note: r.note || undefined, at: r.created_at,
+      poster: r.poster || undefined, note: r.note || undefined, at: r.created_at, reaction: r.reaction || 0,
+    })),
+  });
+}
+
+async function listSent(env, me) {
+  const rows = await env.DB.prepare(
+    "SELECT r.id AS rid, u.username AS to_user, r.meta_id, r.type, r.name, r.poster, r.note, r.created_at, r.reaction FROM recommendations r " +
+    "JOIN users u ON u.id = r.to_user " +
+    "JOIN friends f ON f.user_a = MIN(r.from_user, r.to_user) AND f.user_b = MAX(r.from_user, r.to_user) AND f.status = 'accepted' " +
+    "WHERE r.from_user = ? AND r.created_at > ? ORDER BY r.created_at DESC LIMIT 300"
+  ).bind(me.id, Date.now() - REC_DAYS * 86400000).all();
+  return json({
+    items: (rows.results || []).map((r) => ({
+      rid: r.rid, to: r.to_user, id: r.meta_id, type: r.type, name: r.name,
+      poster: r.poster || undefined, note: r.note || undefined, at: r.created_at, reaction: r.reaction || 0,
     })),
   });
 }
