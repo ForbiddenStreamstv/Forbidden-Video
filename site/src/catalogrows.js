@@ -83,12 +83,86 @@ function cleanLayout(input) {
   return { rows };
 }
 
+// ---------------- Holiday rows (automatic) ----------------
+// During a holiday's whole month, Home gets "<Holiday> Movies" and "<Holiday> TV Shows" (TMDB keyword
+// lists, popular first) right under Popular Networks. They go away by themselves 7 days after the
+// holiday. Dates are New York time. Not saved in the owner's list, so nothing needs cleaning up.
+const SEASONS = [
+  { key: "valentines", name: "Valentine's Day", keywords: ["valentine's day"], day: (y) => [2, 14] },
+  { key: "easter", name: "Easter", keywords: ["easter"], day: (y) => easterDay(y) },
+  { key: "july", name: "4th of July", keywords: ["independence day (usa)", "fourth of july", "4th of july"], day: (y) => [7, 4] },
+  { key: "halloween", name: "Halloween", keywords: ["halloween"], day: (y) => [10, 31] },
+  { key: "thanksgiving", name: "Thanksgiving", keywords: ["thanksgiving"], day: (y) => [11, nthWeekday(y, 11, 4, 4)] },
+  { key: "christmas", name: "Christmas", keywords: ["christmas"], day: (y) => [12, 25] },
+];
+function easterDay(y) { // anonymous Gregorian algorithm → [month, day]
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  return [Math.floor((h + l - 7 * m + 114) / 31), ((h + l - 7 * m + 114) % 31) + 1];
+}
+function nthWeekday(y, month, weekday, n) { // e.g. 4th Thursday (weekday 4) of November
+  const first = new Date(Date.UTC(y, month - 1, 1)).getUTCDay();
+  return 1 + ((weekday - first + 7) % 7) + (n - 1) * 7;
+}
+function nyToday() {
+  const p = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "numeric", day: "numeric" }).formatToParts(new Date());
+  const get = (t) => parseInt(p.find((x) => x.type === t).value, 10);
+  return Date.UTC(get("year"), get("month") - 1, get("day"));
+}
+/** Holidays whose rows show today: from the 1st of the holiday's month to 7 days after it. */
+export function activeSeasons(now = nyToday()) {
+  const year = new Date(now).getUTCFullYear();
+  const out = [];
+  for (const s of SEASONS) {
+    for (const y of [year - 1, year]) { // Christmas' week after spills into January
+      const [m, d] = s.day(y);
+      const start = Date.UTC(y, m - 1, 1);
+      const end = Date.UTC(y, m - 1, d) + 7 * 86400000;
+      if (now >= start && now <= end) { out.push(s); break; }
+    }
+  }
+  return out;
+}
+function seasonRows() {
+  return activeSeasons().flatMap((s) => ["movie", "series"].map((type) => ({
+    id: `fv-hol${s.key}-${type}`, type, on: true, kind: "discover", seasonal: true,
+    name: `${s.name} ${type === "movie" ? "Movies" : "TV Shows"}`, keywordNames: s.keywords,
+    providers: [], genres: [], allGenres: false, sort: "popular",
+  })));
+}
+function withSeason(m) {
+  const extra = seasonRows().filter((r) => !m.layout.rows.some((x) => x.id === r.id));
+  if (!extra.length) return m;
+  const rows = [...m.layout.rows];
+  const at = rows.findIndex((r) => r.id === "fv-networks-movie") + 1;
+  rows.splice(at, 0, ...extra);
+  return { ...m, layout: { ...m.layout, rows } };
+}
+const seasonKeywordMemo = new Map(); // keyword names → { at, ids }
+async function seasonKeywords(env, names) {
+  const key = names.join("|");
+  const hit = seasonKeywordMemo.get(key);
+  if (hit && Date.now() - hit.at < 86400000) return hit.ids;
+  const ids = [];
+  for (const name of names) {
+    try {
+      const j = await tmdb(env, "/search/keyword", { query: name });
+      const list = j.results || [];
+      const exact = list.find((k) => String(k.name).toLowerCase() === name);
+      if (exact) ids.push({ id: exact.id, name: exact.name });
+    } catch {}
+  }
+  if (ids.length) seasonKeywordMemo.set(key, { at: Date.now(), ids });
+  return ids;
+}
+
 let memo = null; // { at, layout, v }
 async function ensureTable(env) {
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS catalog_rows (id INTEGER PRIMARY KEY, json TEXT NOT NULL, updated_at INTEGER NOT NULL)").run();
 }
 export async function loadLayout(env) {
-  if (memo && Date.now() - memo.at < 30000) return memo;
+  if (memo && Date.now() - memo.at < 30000) return withSeason(memo);
   let layout = defaultLayout(), v = 0;
   try {
     const row = await env.DB.prepare("SELECT json, updated_at FROM catalog_rows WHERE id = 1").first();
@@ -97,7 +171,7 @@ export async function loadLayout(env) {
   // Popular Networks (added Dec 21) goes first on lists saved before it existed.
   if (!layout.rows.some((r) => r.id === "fv-networks-movie")) layout.rows.unshift({ id: "fv-networks-movie", type: "movie", on: true });
   memo = { at: Date.now(), layout, v };
-  return memo;
+  return withSeason(memo);
 }
 
 /** For the apps: the website rows grown-ups see on Home, in order. */
@@ -124,6 +198,8 @@ export async function decorateManifest(env, manifest, entry) {
       : entry(r.type, r.id, r.name));
   }
   if (v) manifest.version = `${manifest.version}-${v.toString(36)}`;
+  const seasonKey = activeSeasons().map((s) => s.key).join(".");
+  if (seasonKey) manifest.version = `${manifest.version}-${seasonKey}`;
   return manifest;
 }
 
@@ -138,6 +214,11 @@ export async function customSource(env, catalogId, type) {
   const { layout } = await loadLayout(env);
   const row = layout.rows.find((r) => r.id === catalogId && r.type === type && !BUILTIN_IDS.has(r.id));
   if (!row) return null;
+  if (row.seasonal) {
+    const keywords = await seasonKeywords(env, row.keywordNames || []);
+    if (!keywords.length) return { list: [] };
+    return sourceForRow({ ...row, keywords }, type);
+  }
   return sourceForRow(row, type);
 }
 
