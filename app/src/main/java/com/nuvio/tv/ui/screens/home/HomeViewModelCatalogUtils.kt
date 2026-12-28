@@ -482,6 +482,17 @@ internal fun effectiveHeroKeys(addons: List<Addon>, selected: List<String>, kids
                 .filter { if (kids) it.id.startsWith("fvk-popular-") else !it.id.startsWith("fvk-") && !it.id.startsWith("fv-week-") && !it.id.startsWith("fv-friends-") && !it.id.startsWith("fv-networks-") && !it.id.startsWith("fvnet-") }
                 .map { catalog -> catalogRowLegacyKey(addon.id, catalog.apiType, catalog.id) }
         }
+    // Speed: grown-ups' previews come from 4 lists that are already Home rows (the first ones in the
+    // owner's order). Before, every website list (30+, up to 300 titles each) was loaded just for the previews.
+    if (!kids) {
+        val order = com.nuvio.tv.data.repository.SiteRowLayout.order
+        if (order != null) {
+            val onHome = site.filter { key -> order.any { id -> key.endsWith("_$id") } }
+                .sortedBy { key -> order.indexOfFirst { id -> key.endsWith("_$id") } }
+                .take(4)
+            if (onHome.isNotEmpty()) return onHome
+        }
+    }
     return site.ifEmpty { selected }
 }
 
