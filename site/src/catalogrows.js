@@ -190,7 +190,8 @@ export async function decorateManifest(env, manifest, entry) {
   for (const c of manifest.catalogs) if (names.has(c.id)) c.name = names.get(c.id);
   // Popular Networks row (logo tiles) and one page per network (its movies and shows together).
   manifest.catalogs.push({ type: "movie", id: "fv-networks-movie", name: names.get("fv-networks-movie") || "Popular Networks - Movies and TV Shows", extra: [{ name: "skip" }], extraSupported: ["skip"] });
-  for (const n of NETWORKS) manifest.catalogs.push({ type: "movie", id: `fvnet-${n.id}`, name: n.name, extra: [{ name: "skip" }], extraSupported: ["skip"] });
+  // (The per-network fvnet-* catalogs are no longer listed: the apps open fv-<network>-movie|series instead,
+  // and listing them made the phone load 8 extra heavy lists on every Home load.)
   for (const r of layout.rows) {
     if (BUILTIN_IDS.has(r.id) || !r.on) continue;
     manifest.catalogs.push(r.kind === "list" || r.kind === "trending"

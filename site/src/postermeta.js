@@ -5,7 +5,7 @@
 // setting. Search (movies and shows) comes from TMDB's whole database. Each answer is kept in
 // Cloudflare's cache for 6 hours.
 
-const HOURS6 = 21600;
+const HOURS6 = 86400; // (name kept) details and searches are kept a day now, was 6 hours
 const IMG = "https://image.tmdb.org/t/p/";
 
 export function postersManifest() {
@@ -44,11 +44,15 @@ export async function handlePostersAddon(request, env, ctx, url) {
   if (hit) return hit;
 
   let meta = null;
+  // Full cast with photos and TMDB ids (the apps open an actor's page from these), fetched at the
+  // same time as the details, not after them.
+  const castBox = {};
+  const castJob = addCast(env, type, id, castBox).catch(() => {});
   if (id.startsWith("tt")) meta = await cinemeta(type, id).catch(() => null);
   if (!meta) meta = await tmdbMeta(env, type, id).catch(() => null);
   if (!meta) return out({ meta: null }, 300);
-  // Full cast with photos and TMDB ids (the apps open an actor's page from these).
-  await addCast(env, type, id, meta).catch(() => {});
+  await castJob;
+  if (castBox.app_extras) { meta.app_extras = { ...(meta.app_extras || {}), ...castBox.app_extras }; meta.cast = castBox.cast; }
   const res = out({ meta }, 3600);
   ctx.waitUntil(cache.put(key, new Response(JSON.stringify({ meta }), {
     headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": `public, max-age=${HOURS6}` },
