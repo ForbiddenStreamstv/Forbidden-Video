@@ -2,7 +2,8 @@ package com.nuvio.tv.ui.screens.player
 
 import com.nuvio.tv.data.repository.SkipInterval
 
-internal const val SKIP_INTRO_AUTO_HIDE_TIMEOUT_MS = 10_000
+// Forbidden Video: Skip Intro / Recap / Ending stays up 30 seconds (was 10).
+internal const val SKIP_INTRO_AUTO_HIDE_TIMEOUT_MS = 30_000
 
 internal fun findActiveSkipInterval(
     intervals: List<SkipInterval>,
