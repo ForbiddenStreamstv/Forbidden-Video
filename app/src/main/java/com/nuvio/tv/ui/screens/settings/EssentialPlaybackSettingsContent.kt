@@ -52,7 +52,7 @@ fun EssentialPlaybackSettingsContent(
             item(key = "header") {
                 SettingsDetailHeader(
                     title = "Subtitles",
-                    subtitle = "Turn subtitles on or off in the player; your choice is kept for every video."
+                    subtitle = "Turn on subtitles automatically for every video, or leave them off and turn them on in the player when you want."
                 )
             }
             // Forbidden Video: stream auto-select is on the stream screen; next episode always plays.
@@ -126,17 +126,33 @@ fun EssentialPlaybackSettingsContent(
             }
             item(key = "subtitles_audio") {
                 SettingsGroupCard(modifier = Modifier.fillMaxWidth(), title = "Subtitles") {
-                    SettingsActionRow(
-                        title = stringResource(R.string.essential_subtitle_language),
-                        subtitle = stringResource(R.string.essential_subtitle_language_subtitle),
-                        value = settings?.let { subtitleLanguageLabel(it.subtitleStyle) },
-                        onClick = { showSubtitleLanguageDialog = true },
+                    // Forbidden Video: one switch for subtitles on every video. On = the subtitle language
+                    // below is picked automatically (device language by default); off = no subtitles
+                    // unless turned on in the player.
+                    val autoOn = settings?.subtitleStyle?.hasPreferredSubtitleLanguage == true
+                    SettingsToggleRow(
+                        title = "Turn on subtitles automatically",
+                        subtitle = if (autoOn) "Every video starts with subtitles in your subtitle language."
+                        else "Videos start without subtitles. Turn this on to always play them.",
+                        checked = autoOn,
+                        onToggle = {
+                            coroutineScope.launch {
+                                viewModel.setSubtitlePreferredLanguage(if (autoOn) "none" else SubtitleLanguageOption.DEVICE)
+                            }
+                        },
                         enabled = settings != null,
                         modifier = if (initialFocusRequester != null) {
                             Modifier.focusRequester(initialFocusRequester)
                         } else {
                             Modifier
                         }
+                    )
+                    SettingsActionRow(
+                        title = stringResource(R.string.essential_subtitle_language),
+                        subtitle = stringResource(R.string.essential_subtitle_language_subtitle),
+                        value = settings?.let { subtitleLanguageLabel(it.subtitleStyle) },
+                        onClick = { showSubtitleLanguageDialog = true },
+                        enabled = settings != null
                     )
                     SettingsToggleRow(
                         title = stringResource(R.string.sub_use_forced_subtitles),
